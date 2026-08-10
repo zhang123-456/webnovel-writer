@@ -1,0 +1,94 @@
+{
+  "project_info": {
+    "title": "雾城回响",
+    "genre": "都市",
+    "genre_label": "都市异能+悬疑",
+    "genre_tags": {
+      "route": [
+        "都市异能"
+      ],
+      "trope": [],
+      "format": [],
+      "templates": [
+        "都市异能"
+      ]
+    },
+    "created_at": "2026-08-10",
+    "target_words": 300000,
+    "target_chapters": 100,
+    "golden_finger_name": "回声档案",
+    "golden_finger_type": "记忆回溯",
+    "golden_finger_style": "冷静工具型",
+    "core_selling_points": "都市怪谈,时间谜局,小人物逆袭",
+    "protagonist_structure": "",
+    "heroine_config": "单女主",
+    "heroine_names": "苏晚",
+    "heroine_role": "调查搭档",
+    "co_protagonists": "",
+    "co_protagonist_roles": "",
+    "antagonist_tiers": "",
+    "world_scale": "现代沿海城市与隐秘异常区域",
+    "factions": "市异常调查局,雾港旧民会,回声商人",
+    "power_system_type": "异常记忆与规则能力",
+    "social_class": "普通市民,能力者,异常管理者",
+    "resource_distribution": "记忆碎片稀缺且使用有精神代价",
+    "gf_visibility": "暗牌",
+    "gf_irreversible_cost": "每次深度回溯会永久遗失一段自己的记忆",
+    "target_reader": "喜欢悬疑、规则怪谈与成长线的年轻读者",
+    "platform": "番茄小说",
+    "currency_system": "",
+    "currency_exchange": "",
+    "sect_hierarchy": "",
+    "cultivation_chain": "",
+    "cultivation_subtiers": ""
+  },
+  "progress": {
+    "current_chapter": 0,
+    "total_words": 0,
+    "last_updated": "2026-08-10 14:12:15",
+    "volumes_completed": [],
+    "current_volume": 1,
+    "volumes_planned": []
+  },
+  "protagonist_state": {
+    "name": "林默",
+    "power": {
+      "realm": "",
+      "layer": 1,
+      "bottleneck": ""
+    },
+    "location": {
+      "current": "",
+      "last_chapter": 0
+    },
+    "golden_finger": {
+      "name": "回声档案",
+      "level": 1,
+      "cooldown": 0,
+      "skills": []
+    },
+    "attributes": {}
+  },
+  "relationships": {},
+  "disambiguation_warnings": [],
+  "disambiguation_pending": [],
+  "world_settings": {
+    "power_system": [],
+    "factions": [],
+    "locations": []
+  },
+  "plot_threads": {
+    "active_threads": [],
+    "foreshadowing": []
+  },
+  "review_checkpoints": [],
+  "chapter_meta": {},
+  "strand_tracker": {
+    "last_quest_chapter": 0,
+    "last_fire_chapter": 0,
+    "last_constellation_chapter": 0,
+    "current_dominant": "quest",
+    "chapters_since_switch": 0,
+    "history": []
+  }
+}
