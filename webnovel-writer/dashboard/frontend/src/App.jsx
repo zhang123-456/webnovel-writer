@@ -1,6 +1,7 @@
 import { startTransition, useCallback, useEffect, useState } from 'react'
-import { NavLink, Outlet, useOutletContext } from 'react-router-dom'
-import { fetchProjectInfo, fetchWriterCapabilities, subscribeSSE } from './api.js'
+import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
+import { fetchFilesTree, fetchProjectInfo, fetchWriterCapabilities, subscribeSSE } from './api.js'
+import WriterConsole from './components/WriterConsole.jsx'
 import {
     BookmarkIcon,
     ChartBarIcon,
@@ -18,9 +19,96 @@ const NAV_ITEMS = [
     { to: '/characters', label: '角色图鉴', icon: UsersIcon },
     { to: '/pacing', label: '节奏雷达', icon: TrendingUpIcon },
     { to: '/foreshadowing', label: '伏笔追踪', icon: BookmarkIcon },
-    { to: '/files', label: '文档浏览', icon: FolderIcon },
+    { key: 'documents', documents: true },
     { to: '/system', label: '系统状态', icon: SlidersIcon },
 ]
+
+function collectFiles(items) {
+    return (items || []).flatMap(item => (
+        item.type === 'file' ? [item] : collectFiles(item.children)
+    ))
+}
+
+function DocumentBrowserToggle({ refreshToken }) {
+    const location = useLocation()
+    const navigate = useNavigate()
+    const [open, setOpen] = useState(false)
+    const [tree, setTree] = useState({})
+    const [loading, setLoading] = useState(false)
+
+    useEffect(() => {
+        if (!open) return undefined
+
+        let cancelled = false
+        setLoading(true)
+        fetchFilesTree()
+            .then(payload => {
+                if (!cancelled) setTree(payload || {})
+            })
+            .catch(() => {
+                if (!cancelled) setTree({})
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false)
+            })
+
+        return () => {
+            cancelled = true
+        }
+    }, [open, refreshToken])
+
+    const isActive = location.pathname === '/files'
+
+    return (
+        <div className={`nav-document-group ${open ? 'open' : ''}`.trim()}>
+            <button
+                type="button"
+                className={`nav-item nav-toggle ${isActive ? 'active' : ''}`.trim()}
+                aria-expanded={open}
+                aria-controls="sidebar-document-list"
+                onClick={() => setOpen(current => !current)}
+            >
+                <span className="icon"><FolderIcon /></span>
+                <span>文档浏览</span>
+                <span className="nav-toggle-glyph" aria-hidden="true" />
+            </button>
+
+            {open ? (
+                <div id="sidebar-document-list" className="nav-document-list">
+                    {loading ? <div className="nav-document-state">读取文件中…</div> : null}
+                    {!loading && !Object.keys(tree).length ? (
+                        <div className="nav-document-state">暂无可浏览文件</div>
+                    ) : null}
+                    {!loading ? Object.entries(tree).map(([folder, items]) => {
+                        const files = collectFiles(items)
+                        if (!files.length) return null
+                        return (
+                            <div className="nav-document-folder" key={folder}>
+                                <div className="nav-document-folder-name">{folder}</div>
+                                {files.map(file => {
+                                    const target = `/files?path=${encodeURIComponent(file.path)}`
+                                    const selected = isActive
+                                        && new URLSearchParams(location.search).get('path') === file.path
+                                    return (
+                                        <button
+                                            type="button"
+                                            className={`nav-document-file ${selected ? 'active' : ''}`.trim()}
+                                            key={file.path}
+                                            title={file.path}
+                                            onClick={() => navigate(target)}
+                                        >
+                                            {file.name}
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        )
+                    }) : null}
+                </div>
+            ) : null}
+        </div>
+    )
+}
 
 export default function App() {
     const [projectInfo, setProjectInfo] = useState(null)
@@ -69,6 +157,9 @@ export default function App() {
                 </div>
                 <nav className="sidebar-nav">
                     {NAV_ITEMS.filter(item => !item.writerOnly || writerEnabled).map(item => {
+                        if (item.documents) {
+                            return <DocumentBrowserToggle key={item.key} refreshToken={refreshToken} />
+                        }
                         const Icon = item.icon
                         return (
                             <NavLink
@@ -93,8 +184,11 @@ export default function App() {
                 </div>
             </aside>
 
-            <main className="main-content">
-                <Outlet context={{ projectInfo, refreshToken, connected, reloadProjectInfo: loadProjectInfo }} />
+            <main className={`main-content ${writerEnabled ? 'writer-console-enabled' : ''}`.trim()}>
+                <div className="main-route-content">
+                    <Outlet context={{ projectInfo, refreshToken, connected, reloadProjectInfo: loadProjectInfo }} />
+                </div>
+                {writerEnabled ? <WriterConsole /> : null}
             </main>
         </div>
     )

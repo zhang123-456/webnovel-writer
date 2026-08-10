@@ -71,7 +71,11 @@ def task_messages(common: dict[str, Any], acknowledgement: str, dynamic: dict[st
     return messages
 
 
-def latest_story_context(project_root: str | Path, chapter: int) -> dict[str, Any]:
+def latest_story_context(
+    project_root: str | Path,
+    chapter: int,
+    rag_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     root = Path(project_root).resolve()
     payload: dict[str, Any] = {"chapter": chapter}
     try:
@@ -82,7 +86,7 @@ def latest_story_context(project_root: str | Path, chapter: int) -> dict[str, An
             sys.path.insert(0, str(scripts))
         from extract_chapter_context import build_chapter_context_payload
 
-        payload["chapter_context"] = build_chapter_context_payload(root, chapter)
+        payload["chapter_context"] = build_chapter_context_payload(root, chapter, rag_config=rag_config)
     except Exception as exc:
         payload["context_warning"] = str(exc)
     return payload

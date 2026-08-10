@@ -26,12 +26,33 @@ class DeepSeekError(RuntimeError):
 
 
 class DeepSeekClient:
-    def __init__(self, config: ProviderConfig, api_key: str, store: WriterStore):
+    def __init__(
+        self,
+        config: ProviderConfig,
+        api_key: str,
+        store: WriterStore,
+        event_sink: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+    ):
         if not api_key:
             raise DeepSeekError("尚未配置 DeepSeek API Key")
         self.config = config
         self.api_key = api_key
         self.store = store
+        self.event_sink = event_sink
+
+    async def _emit(self, event: str, **payload: Any) -> None:
+        if self.event_sink is None:
+            return
+        try:
+            await self.event_sink({
+                "type": "llm_console",
+                "event": event,
+                "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+                **payload,
+            })
+        except Exception:
+            # 控制台不可用不能影响模型主流程。
+            pass
 
     async def _post(self, body: dict[str, Any], *, stream: bool = False) -> tuple[aiohttp.ClientResponse, aiohttp.ClientSession]:
         url = self.config.base_url.rstrip("/") + "/chat/completions"
@@ -86,20 +107,39 @@ class DeepSeekClient:
             response = None
             session = None
             try:
+                await self._emit(
+                    "request", workflow_id=workflow_id, task=task, model=model,
+                    attempt=attempt + 1, thinking=thinking, json_mode=json_mode, warmup=is_warmup,
+                )
                 response, session = await self._post(body)
                 raw = await response.text()
                 if response.status >= 400:
                     raise DeepSeekError(f"DeepSeek HTTP {response.status}: {raw[:500]}")
                 payload = json.loads(raw)
-                content = str((((payload.get("choices") or [{}])[0].get("message") or {}).get("content") or "")).strip()
+                message = ((payload.get("choices") or [{}])[0].get("message") or {})
+                content = str(message.get("content") or "").strip()
                 if not content:
                     raise DeepSeekError("DeepSeek 返回了空内容")
+                reasoning = str(message.get("reasoning_content") or "").strip()
+                if reasoning:
+                    await self._emit(
+                        "reasoning", workflow_id=workflow_id, task=task, model=model, content=reasoning,
+                    )
+                await self._emit(
+                    "response", workflow_id=workflow_id, task=task, model=model, content=content,
+                    json_mode=json_mode, warmup=is_warmup,
+                )
                 usage = self._usage(payload.get("usage") or {}, model, project_root, task, prefix_id,
                                     workflow_id, int((time.monotonic() - started) * 1000), is_warmup)
                 self.store.record_usage(usage)
+                await self._emit("usage", **usage)
                 return content, usage
             except (aiohttp.ClientError, asyncio.TimeoutError, json.JSONDecodeError, DeepSeekError) as exc:
                 last_error = exc
+                await self._emit(
+                    "retry" if attempt < 2 else "error", workflow_id=workflow_id, task=task,
+                    model=model, attempt=attempt + 1, content=str(exc)[:500],
+                )
                 if attempt == 2 or (isinstance(exc, DeepSeekError) and "HTTP 4" in str(exc) and "429" not in str(exc)):
                     break
                 await asyncio.sleep((2 ** attempt) + random.random() * 0.25)
@@ -120,6 +160,11 @@ class DeepSeekClient:
                 return schema.model_validate(json.loads(content)), usage
             except (json.JSONDecodeError, ValueError, DeepSeekError) as exc:
                 last_error = exc
+                await self._emit(
+                    "schema_error", workflow_id=str(kwargs.get("workflow_id") or ""),
+                    task=str(kwargs.get("task") or "json"), model=str(kwargs.get("model") or ""),
+                    attempt=repair + 1, content=str(exc)[:500],
+                )
         raise DeepSeekError(f"结构化输出校验失败: {last_error}")
 
     async def stream(
@@ -151,6 +196,10 @@ class DeepSeekClient:
             content_parts: list[str] = []
             usage_payload: dict[str, Any] = {}
             try:
+                await self._emit(
+                    "request", workflow_id=workflow_id, task=task, model=model,
+                    attempt=attempt + 1, thinking=thinking, json_mode=False, stream=True,
+                )
                 response, session = await self._post(body, stream=True)
                 if response.status >= 400:
                     raise DeepSeekError(f"DeepSeek HTTP {response.status}: {(await response.text())[:500]}")
@@ -164,9 +213,20 @@ class DeepSeekClient:
                     chunk = json.loads(data)
                     if chunk.get("usage"):
                         usage_payload = chunk["usage"]
-                    delta = str((((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""))
+                    delta_payload = ((chunk.get("choices") or [{}])[0].get("delta") or {})
+                    reasoning_delta = str(delta_payload.get("reasoning_content") or "")
+                    if reasoning_delta:
+                        await self._emit(
+                            "reasoning_delta", workflow_id=workflow_id, task=task,
+                            model=model, content=reasoning_delta,
+                        )
+                    delta = str(delta_payload.get("content") or "")
                     if delta:
                         content_parts.append(delta)
+                        await self._emit(
+                            "content_delta", workflow_id=workflow_id, task=task,
+                            model=model, content=delta,
+                        )
                         await on_delta(delta)
                 content = "".join(content_parts).strip()
                 if not content:
@@ -174,9 +234,15 @@ class DeepSeekClient:
                 usage = self._usage(usage_payload, model, project_root, task, prefix_id, workflow_id,
                                     int((time.monotonic() - started) * 1000), False)
                 self.store.record_usage(usage)
+                await self._emit("usage", **usage)
                 return content, usage
             except (aiohttp.ClientError, asyncio.TimeoutError, json.JSONDecodeError, DeepSeekError) as exc:
                 last_error = exc
+                await self._emit(
+                    "retry" if attempt < 2 and not content_parts else "error",
+                    workflow_id=workflow_id, task=task, model=model,
+                    attempt=attempt + 1, content=str(exc)[:500],
+                )
                 # 已经向编辑器推送过正文时不自动重放，避免重复文本；工作流保持可重试。
                 non_retryable_4xx = isinstance(exc, DeepSeekError) and "HTTP 4" in str(exc) and "429" not in str(exc)
                 if content_parts or attempt == 2 or non_retryable_4xx:

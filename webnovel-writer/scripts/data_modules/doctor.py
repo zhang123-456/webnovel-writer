@@ -291,6 +291,30 @@ def _sqlite_checks(project_root: Path) -> list[dict[str, Any]]:
 
 def _rag_checks(project_root: Path) -> list[dict[str, Any]]:
     cfg = DataModulesConfig.from_project_root(project_root)
+    source = "env/.env"
+    try:
+        plugin_root = Path(__file__).resolve().parents[2]
+        if str(plugin_root) not in sys.path:
+            sys.path.insert(0, str(plugin_root))
+        from writer.secrets import get_embedding_api_key, get_rerank_api_key
+        from writer.storage import WriterStore
+
+        writer_settings = WriterStore().get_settings()
+        if writer_settings.get("embedding_provider"):
+            cfg.embed_base_url = str(writer_settings.get("embedding_base_url") or cfg.embed_base_url)
+            cfg.embed_model = str(writer_settings.get("embedding_model") or cfg.embed_model)
+            cfg.embed_api_key = get_embedding_api_key() or cfg.embed_api_key
+            cfg.rerank_base_url = str(writer_settings.get("rerank_base_url") or cfg.rerank_base_url)
+            cfg.rerank_model = str(writer_settings.get("rerank_model") or cfg.rerank_model)
+            cfg.rerank_api_key = (
+                get_embedding_api_key()
+                if writer_settings.get("rerank_uses_embedding_key")
+                else get_rerank_api_key()
+            ) or cfg.rerank_api_key
+            source = "Writer 网页配置/系统凭据库"
+    except Exception:
+        # 独立 CLI 和未安装 keyring 的环境继续使用项目级 .env。
+        pass
     checks: list[dict[str, Any]] = []
     for key, present, base_url, model in (
         ("embed", bool(str(cfg.embed_api_key or "").strip()), cfg.embed_base_url, cfg.embed_model),
@@ -302,10 +326,13 @@ def _rag_checks(project_root: Path) -> list[dict[str, Any]]:
                 status=CHECK_OK if present else CHECK_WARNING,
                 severity="info" if present else "warning",
                 message=f"{key} api key configured",
-                expected="api key present in env or .env",
-                actual=f"present; model={model}; base_url={base_url}" if present else f"missing; model={model}; base_url={base_url}",
+                expected="api key present in Writer credential store, env or .env",
+                actual=(
+                    f"present via {source}; model={model}; base_url={base_url}"
+                    if present else f"missing; model={model}; base_url={base_url}"
+                ),
                 impact="" if present else "RAG 相关调用会不可用或降级。",
-                repair="" if present else "复制 .env.example 为 .env，并填写对应 API key；不要把真实 key 提交到仓库。",
+                repair="" if present else "在 Writer 网页配置 RAG，或复制 .env.example 为 .env；不要把真实 key 提交到仓库。",
             )
         )
     return checks

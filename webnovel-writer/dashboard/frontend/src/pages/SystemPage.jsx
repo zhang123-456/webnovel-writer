@@ -104,6 +104,7 @@ export default function SystemPage() {
             return probeResult.checks.map(item => ({
                 name: item.name,
                 ok: item.ok,
+                status: item.status || (item.ok ? 'ok' : 'error'),
                 detail: item.detail,
             }))
         }
@@ -278,7 +279,11 @@ export default function SystemPage() {
                         {
                             key: 'ok',
                             label: '状态',
-                            render: row => <Badge tone={row.ok ? 'green' : 'red'}>{row.ok ? 'OK' : '缺失'}</Badge>,
+                            render: row => {
+                                const status = row.status || (row.ok ? 'ok' : 'error')
+                                const label = status === 'ok' ? 'OK' : (status === 'pending' ? '待生成' : '异常')
+                                return <Badge tone={status === 'ok' ? 'green' : (status === 'pending' ? 'amber' : 'red')}>{label}</Badge>
+                            },
                         },
                         { key: 'detail', label: '详情' },
                     ]}

@@ -36,3 +36,14 @@ python -X utf8 webnovel-writer/scripts/webnovel.py --project-root "<书项目根
 - API 中断不会自动定稿；失败工作流可从客户端重试。
 
 只需要浏览项目状态时，继续使用 `/webnovel-dashboard`；它仍然只有 GET 接口。
+
+## Claude SDK Bridge（可选）
+
+默认的 Python 直连方式延迟最低，并完整保留 DeepSeek 缓存统计。若需要通过 Anthropic 消息协议运行，可安装隔离的 Node Bridge：
+
+```bash
+cd webnovel-writer/bridge
+npm ci
+```
+
+然后在“模型与 RAG 设置”中把传输方式切换为“Claude SDK Bridge”。Bridge 使用官方 `@anthropic-ai/sdk`，默认地址为 `https://api.deepseek.com/anthropic`。它不注册文件、Shell、MCP 或其他工具；模型输出仍交给 Python runtime 校验和落盘。控制台会使用与直连模式相同的事件格式展示流式正文、思考、重试与 usage。

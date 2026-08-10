@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -14,12 +15,14 @@ for path in (PLUGIN_ROOT, SCRIPTS_ROOT):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from writer.models import ReviewPayload
+from writer.models import GeneratedPlanPayload, ReviewPayload
 from writer.prompts import build_common_context, canonical_json, prefix_id, task_messages
 from writer.storage import WriterStore
 from writer.deepseek import DeepSeekClient
-from writer.models import ProviderConfig
+from writer.claude_bridge import ClaudeSDKBridgeClient
+from writer.models import ProviderConfig, WorkflowRequest
 from writer.runtime import apply_plan, finalize_draft, initialize_project
+from writer.service import WriterService
 
 
 def _project(root: Path) -> Path:
@@ -43,6 +46,13 @@ def test_common_prefix_is_canonical_and_dynamic_suffix_isolated(tmp_path):
     second = task_messages(common_a, "CACHE_READY", {"chapter": 2, "instruction": "B"})
     assert first[:3] == second[:3]
     assert first[-1] != second[-1]
+
+
+def test_generated_plan_accepts_runtime_owned_fields_being_omitted():
+    generated = GeneratedPlanPayload.model_validate({
+        "volume_outline_markdown": "# 第一卷\n\n## 第1章 开端\n\n目标：建立冲突并留下悬念。",
+    })
+    assert generated.chapter_queries == {}
 
 
 def test_prefix_ignores_chapter_contract_but_changes_with_volume_contract(tmp_path):
@@ -113,6 +123,110 @@ def test_writer_app_requires_csrf_for_mutations(tmp_path):
         assert "api_key" not in response.json()
 
 
+def test_writer_app_can_create_edit_and_save_draft_with_revision_lock(tmp_path):
+    from fastapi.testclient import TestClient
+    from writer.app import create_writer_app
+
+    root = _project(tmp_path / "book")
+    app = create_writer_app(root, store=WriterStore(tmp_path / "client.db"))
+    with TestClient(app) as client:
+        token = client.get("/api/writer/capabilities").json()["csrf_token"]
+        headers = {"X-CSRF-Token": token}
+        created = client.put(
+            "/api/writer/drafts/1", json={"content": "手工正文", "base_revision": 0}, headers=headers,
+        )
+        assert created.status_code == 200
+        assert created.json()["revision"] == 1
+        assert created.json()["content"] == "手工正文"
+
+        saved = client.put(
+            "/api/writer/drafts/1", json={"content": "编辑后的正文", "base_revision": 1}, headers=headers,
+        )
+        assert saved.status_code == 200
+        assert saved.json()["revision"] == 2
+        assert client.get("/api/writer/drafts/1").json()["content"] == "编辑后的正文"
+
+        conflict = client.put(
+            "/api/writer/drafts/1", json={"content": "过期页面内容", "base_revision": 1}, headers=headers,
+        )
+        assert conflict.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_writer_chat_streams_answer_without_writing_draft(tmp_path, monkeypatch):
+    root = _project(tmp_path / "book")
+    service = WriterService(root, store=WriterStore(tmp_path / "client.db"))
+    captured = {}
+    updates = []
+
+    class FakeClient:
+        async def stream(self, **kwargs):
+            captured.update(kwargs)
+            await kwargs["on_delta"]("分析中")
+            return "建议保留冲突，并缩短第二段。", {
+                "prompt_cache_hit_tokens": 10, "prompt_cache_miss_tokens": 2,
+            }
+
+    async def fake_prefix(*_args):
+        return {"prompt_version": "test"}, "CACHE_READY", "prefix"
+
+    async def fake_context(*_args):
+        return {"story_context": "context"}
+
+    async def fake_set(_workflow_id, **changes):
+        updates.append(changes)
+        return changes
+
+    monkeypatch.setattr(service, "client", lambda: FakeClient())
+    monkeypatch.setattr(service, "_prefix", fake_prefix)
+    monkeypatch.setattr(service, "story_context", fake_context)
+    monkeypatch.setattr(service, "_set", fake_set)
+    monkeypatch.setattr(service, "_touch_usage", lambda *_args: None)
+
+    await service._run_chat("chat-1", WorkflowRequest(
+        type="chat", chapter=1, instruction="这段节奏如何？",
+        payload={"selected_text": "第一行\n第二行", "history": []},
+    ))
+
+    assert captured["task"] == "chat"
+    assert captured["max_tokens"] == 4096
+    assert updates[-1]["status"] == "completed"
+    assert updates[-1]["result"]["reply"] == "建议保留冲突，并缩短第二段。"
+    assert service.store.get_draft(str(root.resolve()), 1) is None
+
+
+def test_rag_providers_switch_independently_without_exposing_keys(tmp_path, monkeypatch):
+    store = WriterStore(tmp_path / "writer.db")
+    store.save_settings({
+        "embedding_provider": "siliconflow",
+        "embedding_base_url": "https://api.siliconflow.cn/v1",
+        "embedding_model": "BAAI/bge-m3",
+        "rerank_provider": "jina",
+        "rerank_base_url": "https://api.jina.ai/v1",
+        "rerank_model": "jina-reranker-v3",
+        "rerank_uses_embedding_key": False,
+    })
+    monkeypatch.setattr("writer.service.get_embedding_api_key", lambda: "embed-secret")
+    monkeypatch.setattr("writer.service.get_rerank_api_key", lambda: "rerank-secret")
+    service = WriterService(tmp_path, store=store)
+
+    public = service.config().model_dump()
+    assert public["embedding_provider"] == "siliconflow"
+    assert public["rerank_provider"] == "jina"
+    assert public["embedding_api_key_present"] is True
+    assert "embedding_api_key" not in public
+    assert "rerank_api_key" not in public
+
+    runtime = service.rag_config()
+    assert runtime["embed_model"] == "BAAI/bge-m3"
+    assert runtime["embed_api_key"] == "embed-secret"
+    assert runtime["rerank_model"] == "jina-reranker-v3"
+    assert runtime["rerank_api_key"] == "rerank-secret"
+
+    store.save_settings({"rerank_uses_embedding_key": True})
+    assert service.rag_config()["rerank_api_key"] == "embed-secret"
+
+
 @pytest.mark.asyncio
 async def test_deepseek_flash_request_and_usage(monkeypatch, tmp_path):
     captured = {}
@@ -147,6 +261,76 @@ async def test_deepseek_flash_request_and_usage(monkeypatch, tmp_path):
     assert "reasoning_effort" not in captured
     assert usage["prompt_cache_hit_tokens"] == 60
     assert usage["estimated_cost_usd"] > 0
+
+
+@pytest.mark.asyncio
+async def test_deepseek_console_emits_full_reply_reasoning_and_usage(monkeypatch, tmp_path):
+    events = []
+
+    class FakeResponse:
+        status = 200
+        async def text(self):
+            return json.dumps({
+                "choices": [{"message": {"reasoning_content": "先核对人物关系。", "content": "完整 AI 回复"}}],
+                "usage": {"prompt_cache_hit_tokens": 12, "prompt_cache_miss_tokens": 3, "completion_tokens": 5},
+            })
+        def release(self):
+            pass
+
+    class FakeSession:
+        async def close(self):
+            pass
+
+    async def fake_post(self, body, *, stream=False):
+        return FakeResponse(), FakeSession()
+
+    async def sink(event):
+        events.append(event)
+
+    monkeypatch.setattr(DeepSeekClient, "_post", fake_post)
+    client = DeepSeekClient(ProviderConfig(), "secret", WriterStore(tmp_path / "writer.db"), event_sink=sink)
+    await client.complete(
+        messages=[{"role": "user", "content": "审查"}], model="deepseek-v4-pro", thinking=True,
+        task="review", project_root="book", prefix_id="prefix", workflow_id="run-1",
+    )
+
+    assert [event["event"] for event in events] == ["request", "reasoning", "response", "usage"]
+    assert events[1]["content"] == "先核对人物关系。"
+    assert events[2]["content"] == "完整 AI 回复"
+    assert events[3]["prompt_cache_hit_tokens"] == 12
+
+
+@pytest.mark.asyncio
+async def test_claude_bridge_uses_same_console_and_usage_contract(monkeypatch, tmp_path):
+    events = []
+
+    async def sink(event):
+        events.append(event)
+
+    async def fake_invoke(self, payload, *, on_delta=None):
+        if on_delta:
+            await on_delta("桥接正文")
+        return "桥接正文", "桥接思考", {
+            "prompt_cache_hit_tokens": 30,
+            "prompt_cache_miss_tokens": 10,
+            "completion_tokens": 6,
+        }
+
+    monkeypatch.setattr("writer.claude_bridge.shutil.which", lambda _: sys.executable)
+    monkeypatch.setattr(ClaudeSDKBridgeClient, "_invoke", fake_invoke)
+    client = ClaudeSDKBridgeClient(
+        ProviderConfig(provider_transport="claude_sdk_bridge", bridge_available=True),
+        "secret", WriterStore(tmp_path / "writer.db"), event_sink=sink,
+    )
+    content, usage = await client.complete(
+        messages=[{"role": "user", "content": "写作"}], model="deepseek-v4-flash", thinking=False,
+        task="write", project_root="book", prefix_id="prefix", workflow_id="bridge-1",
+    )
+
+    assert content == "桥接正文"
+    assert usage["prompt_cache_hit_tokens"] == 30
+    assert any(event["event"] == "reasoning" and event["content"] == "桥接思考" for event in events)
+    assert any(event["event"] == "response" and event["transport"] == "claude_sdk_bridge" for event in events)
 
 
 @pytest.mark.asyncio
@@ -242,6 +426,8 @@ def test_init_plan_finalize_runtime_integration(tmp_path):
         {"title": "Book", "one_liner": "都市", "anti_trope": "拒绝无代价升级", "hard_constraints": ["能力有代价"]},
     )
     root = Path(initialized["project_root"])
+    # Simulate an imported/legacy project that predates Story System files.
+    shutil.rmtree(root / ".story-system")
     outline = """# 第一卷
 
 ## 第1章 开端
@@ -258,6 +444,7 @@ def test_init_plan_finalize_runtime_integration(tmp_path):
         "volume_outline_markdown": outline, "chapter_queries": {"1": "都市"},
     })
     assert applied["contracts_built"] == [1]
+    assert (root / ".story-system" / "MASTER_SETTING.json").is_file()
     result = finalize_draft(
         root, chapter=1, content="# 第1章\n\n正文",
         review={"blocking_count": 0, "issues": [], "summary": "通过"},

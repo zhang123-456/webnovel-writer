@@ -1,4 +1,5 @@
-import { startTransition, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useDashboardContext } from '../App.jsx'
 import Badge from '../components/Badge.jsx'
 import { fetchFileContent, fetchFilesTree } from '../api.js'
@@ -11,58 +12,10 @@ function countTreeItems(items) {
     )
 }
 
-function TreeNodes({ items, expanded, selectedPath, onToggle, onSelect, depth = 0 }) {
-    if (!Array.isArray(items) || !items.length) return null
-
-    return items.map(item => {
-        const key = item.path || `${depth}-${item.name}`
-        if (item.type === 'dir') {
-            const isOpen = expanded[key] ?? depth < 1
-            return (
-                <li key={key}>
-                    <button
-                        type="button"
-                        className={`tree-item tree-dir ${isOpen ? 'open' : ''}`.trim()}
-                        onClick={() => onToggle(key)}
-                    >
-                        <span className="tree-glyph" />
-                        <span className="tree-name">{item.name}</span>
-                    </button>
-                    {isOpen ? (
-                        <ul className="tree-children">
-                            <TreeNodes
-                                items={item.children}
-                                expanded={expanded}
-                                selectedPath={selectedPath}
-                                onToggle={onToggle}
-                                onSelect={onSelect}
-                                depth={depth + 1}
-                            />
-                        </ul>
-                    ) : null}
-                </li>
-            )
-        }
-
-        return (
-            <li key={key}>
-                <button
-                    type="button"
-                    className={`tree-item tree-file ${selectedPath === item.path ? 'active' : ''}`.trim()}
-                    onClick={() => onSelect(item.path)}
-                >
-                    <span className="tree-glyph file" />
-                    <span className="tree-name">{item.name}</span>
-                </button>
-            </li>
-        )
-    })
-}
-
 export default function FilesPage() {
     const { refreshToken } = useDashboardContext()
+    const [searchParams] = useSearchParams()
     const [tree, setTree] = useState({})
-    const [expanded, setExpanded] = useState({})
     const [selectedPath, setSelectedPath] = useState(null)
     const [content, setContent] = useState('')
     const [loadingContent, setLoadingContent] = useState(false)
@@ -89,6 +42,11 @@ export default function FilesPage() {
             cancelled = true
         }
     }, [refreshToken])
+
+    useEffect(() => {
+        const requestedPath = searchParams.get('path')
+        if (requestedPath) setSelectedPath(requestedPath)
+    }, [searchParams])
 
     useEffect(() => {
         if (!selectedPath) return undefined
@@ -129,41 +87,7 @@ export default function FilesPage() {
                 <Badge tone="blue">{totalFiles} 个文件</Badge>
             </header>
 
-            <div className="content-grid files-layout">
-                <article className="card files-tree-card">
-                    <div className="card-header">
-                        <div>
-                            <div className="section-label">FILE TREE</div>
-                            <div className="card-title">目录树</div>
-                        </div>
-                        <Badge tone="cyan">正文 / 大纲 / 设定集</Badge>
-                    </div>
-
-                    <div className="folder-group-list">
-                        {Object.entries(tree).map(([folder, items]) => (
-                            <section key={folder} className="folder-block">
-                                <div className="folder-title">
-                                    <span>{folder}</span>
-                                    <Badge tone="purple">{countTreeItems(items)}</Badge>
-                                </div>
-                                <ul className="file-tree">
-                                    <TreeNodes
-                                        items={items}
-                                        expanded={expanded}
-                                        selectedPath={selectedPath}
-                                        onToggle={path => {
-                                            startTransition(() => {
-                                                setExpanded(current => ({ ...current, [path]: !current[path] }))
-                                            })
-                                        }}
-                                        onSelect={setSelectedPath}
-                                    />
-                                </ul>
-                            </section>
-                        ))}
-                    </div>
-                </article>
-
+            <div className="content-grid files-layout files-preview-only">
                 <article className="card files-preview-card">
                     <div className="card-header">
                         <div>

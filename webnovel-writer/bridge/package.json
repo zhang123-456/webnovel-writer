@@ -1,0 +1,12 @@
+{
+  "name": "webnovel-writer-claude-bridge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node worker.mjs --self-test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.114.0"
+  }
+}

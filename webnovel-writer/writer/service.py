@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, AsyncIterator
 
+from .claude_bridge import ClaudeSDKBridgeClient
 from .deepseek import DeepSeekClient, DeepSeekError
 from .models import (
     CommitArtifactsPayload,
+    GeneratedPlanPayload,
     IdeaOptionsPayload,
     PlanPayload,
     ProviderConfig,
@@ -26,8 +29,9 @@ from .prompts import (
     warmup_messages,
 )
 from .runtime import apply_plan, finalize_draft, initialize_project
-from .secrets import get_api_key
+from .secrets import get_api_key, get_embedding_api_key, get_rerank_api_key
 from .storage import WriterStore
+from .provider import LLMProvider
 
 
 class WriterService:
@@ -45,10 +49,102 @@ class WriterService:
             deep_model=stored.get("deep_model", "deepseek-v4-pro"),
             timeout_seconds=int(stored.get("timeout_seconds", 180)),
             api_key_present=bool(get_api_key()),
+            provider_transport=stored.get("provider_transport", "direct"),
+            bridge_base_url=stored.get("bridge_base_url", "https://api.deepseek.com/anthropic"),
+            bridge_available=bool(
+                shutil.which("node")
+                and (Path(__file__).resolve().parents[1] / "bridge" / "worker.mjs").is_file()
+                and (Path(__file__).resolve().parents[1] / "bridge" / "node_modules" / "@anthropic-ai" / "sdk").is_dir()
+            ),
+            embedding_provider=stored.get("embedding_provider", "modelscope"),
+            embedding_base_url=stored.get("embedding_base_url", "https://api-inference.modelscope.cn/v1"),
+            embedding_model=stored.get("embedding_model", "Qwen/Qwen3-Embedding-8B"),
+            embedding_api_key_present=bool(get_embedding_api_key()),
+            rerank_provider=stored.get("rerank_provider", "jina"),
+            rerank_base_url=stored.get("rerank_base_url", "https://api.jina.ai/v1"),
+            rerank_model=stored.get("rerank_model", "jina-reranker-v3"),
+            rerank_api_key_present=bool(get_embedding_api_key() if stored.get("rerank_uses_embedding_key") else get_rerank_api_key()),
+            rerank_uses_embedding_key=bool(stored.get("rerank_uses_embedding_key", False)),
         )
 
-    def client(self) -> DeepSeekClient:
-        return DeepSeekClient(self.config(), get_api_key(), self.store)
+    def client(self) -> LLMProvider:
+        config = self.config()
+        if config.provider_transport == "claude_sdk_bridge":
+            if not config.bridge_available:
+                raise DeepSeekError("Claude SDK Bridge 尚未安装；请在 webnovel-writer/bridge 运行 npm install")
+            return ClaudeSDKBridgeClient(config, get_api_key(), self.store, event_sink=self.publish)
+        return DeepSeekClient(config, get_api_key(), self.store, event_sink=self.publish)
+
+    def rag_config(self) -> dict[str, Any]:
+        cfg = self.config()
+        return {
+            "embed_base_url": cfg.embedding_base_url,
+            "embed_model": cfg.embedding_model,
+            "embed_api_key": get_embedding_api_key(),
+            "embed_api_type": "openai",
+            "rerank_base_url": cfg.rerank_base_url,
+            "rerank_model": cfg.rerank_model,
+            "rerank_api_key": get_embedding_api_key() if cfg.rerank_uses_embedding_key else get_rerank_api_key(),
+            "rerank_api_type": "openai",
+        }
+
+    def dashboard_rag_config(self) -> dict[str, Any]:
+        cfg = self.config()
+        return {
+            "embedding_base_url": cfg.embedding_base_url,
+            "embedding_model": cfg.embedding_model,
+            "embedding_api_key_present": cfg.embedding_api_key_present,
+            "rerank_base_url": cfg.rerank_base_url,
+            "rerank_model": cfg.rerank_model,
+            "rerank_api_key_present": cfg.rerank_api_key_present,
+        }
+
+    async def story_context(self, project_root: str, chapter: int) -> dict[str, Any]:
+        return await asyncio.to_thread(latest_story_context, project_root, chapter, self.rag_config())
+
+    async def test_rag(self, target: str) -> dict[str, Any]:
+        from data_modules.api_client import EmbeddingAPIClient, RerankAPIClient
+        from data_modules.config import DataModulesConfig
+
+        root = Path(self.resolve_root(require_project=True))
+        config = DataModulesConfig.from_project_root(root)
+        for key, value in self.rag_config().items():
+            if hasattr(config, key):
+                setattr(config, key, value)
+
+        if target == "embedding":
+            if not config.embed_api_key:
+                raise ValueError("尚未配置 Embedding API Key")
+            client = EmbeddingAPIClient(config)
+            try:
+                vectors = await client.embed(["网文人物关系检索连接测试"])
+            finally:
+                await client.close()
+            if not vectors or not vectors[0]:
+                raise ValueError(client.last_error_message or "Embedding 服务未返回向量")
+            return {
+                "ok": True, "target": target, "provider": self.config().embedding_provider,
+                "model": config.embed_model, "dimensions": len(vectors[0]),
+            }
+
+        if target == "rerank":
+            if not config.rerank_api_key:
+                raise ValueError("尚未配置 Rerank API Key")
+            client = RerankAPIClient(config)
+            try:
+                results = await client.rerank(
+                    "谁是主角的调查搭档？", ["苏晚是调查搭档。", "雾港今天下雨。"], top_n=1,
+                )
+            finally:
+                await client.close()
+            if not results:
+                raise ValueError("Rerank 服务未返回排序结果")
+            return {
+                "ok": True, "target": target, "provider": self.config().rerank_provider,
+                "model": config.rerank_model, "results": len(results),
+            }
+
+        raise ValueError(f"不支持的 RAG 测试类型: {target}")
 
     def resolve_root(self, requested: str | None = None, *, require_project: bool = True) -> str:
         raw = requested or self.project_root
@@ -117,6 +213,8 @@ class WriterService:
                 await self._run_review(workflow_id, req)
             elif req.type == "revise":
                 await self._run_revise(workflow_id, req)
+            elif req.type == "chat":
+                await self._run_chat(workflow_id, req)
         except asyncio.CancelledError:
             await self._set(workflow_id, status="cancelled", stage="cancelled")
         except Exception as exc:
@@ -179,16 +277,28 @@ class WriterService:
         volume = int(req.volume or req.payload.get("volume") or ((start - 1) // 50 + 1))
         common, ack, identity = await self._prefix(root, start, cfg.deep_model, workflow_id)
         dynamic = {
-            **latest_story_context(root, start), "task": "plan_volume_and_chapters", "volume": volume,
+            **(await self.story_context(root, start)), "task": "plan_volume_and_chapters", "volume": volume,
             "start_chapter": start, "end_chapter": end, "instruction": req.instruction,
             "requirements": "生成可执行卷纲 Markdown 和每章一句完整写作目标。每章必须使用二级标题“## 第N章 标题”，并逐行包含“目标：”“cbn：”“cpns：”“cen：”“必须覆盖节点：”“本章禁区：”“章末问题：”。输出 JSON；chapter_queries 的键为章节数字字符串，必须覆盖完整范围。",
             "json_schema": {"volume": volume, "start_chapter": start, "end_chapter": end,
                             "volume_outline_markdown": "", "chapter_queries": {str(start): ""}},
         }
-        plan, usage = await self.client().complete_json(
-            PlanPayload, messages=task_messages(common, ack, dynamic), model=cfg.deep_model, thinking=True,
+        generated, usage = await self.client().complete_json(
+            GeneratedPlanPayload, messages=task_messages(common, ack, dynamic), model=cfg.deep_model, thinking=True,
             task="plan", project_root=root, prefix_id=identity, workflow_id=workflow_id,
         )
+        queries = {
+            str(chapter): str(generated.chapter_queries.get(str(chapter)) or "").strip()
+            or f"第{chapter}章：严格按照卷纲中的本章目标、冲突、禁区和章末问题执行"
+            for chapter in range(start, end + 1)
+        }
+        plan = PlanPayload.model_validate({
+            "volume": volume,
+            "start_chapter": start,
+            "end_chapter": end,
+            "volume_outline_markdown": generated.volume_outline_markdown,
+            "chapter_queries": queries,
+        })
         self._touch_usage(identity, usage)
         await self._set(workflow_id, status="awaiting_user", stage="approve_plan", progress=60, result=plan.model_dump())
 
@@ -203,7 +313,7 @@ class WriterService:
         cfg = self.config()
         common, ack, identity = await self._prefix(root, chapter, cfg.fast_model, workflow_id)
         dynamic = {
-            **latest_story_context(root, chapter), "task": "write_chapter", "instruction": req.instruction,
+            **(await self.story_context(root, chapter)), "task": "write_chapter", "instruction": req.instruction,
             "requirements": "直接输出完整中文章节正文，不要解释、不要 Markdown 代码块。",
         }
 
@@ -230,7 +340,7 @@ class WriterService:
         cfg = self.config()
         common, ack, identity = await self._prefix(root, chapter, cfg.deep_model, workflow_id)
         review, usage = await self.client().complete_json(
-            ReviewPayload, messages=task_messages(common, ack, {**latest_story_context(root, chapter), **review_instruction(chapter, draft["content"])}),
+            ReviewPayload, messages=task_messages(common, ack, {**(await self.story_context(root, chapter)), **review_instruction(chapter, draft["content"])}),
             model=cfg.deep_model, thinking=True, task="review", project_root=root, prefix_id=identity, workflow_id=workflow_id,
         )
         self._touch_usage(identity, usage)
@@ -246,7 +356,7 @@ class WriterService:
             raise ValueError("尚无客户端草稿")
         cfg = self.config()
         common, ack, identity = await self._prefix(root, chapter, cfg.fast_model, workflow_id)
-        dynamic = {**latest_story_context(root, chapter), "task": "revise_chapter", "instruction": req.instruction,
+        dynamic = {**(await self.story_context(root, chapter)), "task": "revise_chapter", "instruction": req.instruction,
                    "requirements": "根据要求修改全文，直接输出修改后的完整正文。", "content": draft["content"], "review": draft["review"]}
         async def on_delta(delta: str) -> None:
             await self.publish({"type": "text_delta", "workflow_id": workflow_id, "delta": delta})
@@ -258,6 +368,58 @@ class WriterService:
         updated = self.store.save_draft(root, chapter, content, int(draft["revision"]))
         await self._set(workflow_id, status="awaiting_user", stage="edit_draft", progress=70,
                         result={"chapter": chapter, "draft": updated})
+
+    async def _run_chat(self, workflow_id: str, req: WorkflowRequest) -> None:
+        root = self.resolve_root(req.project_root)
+        chapter = int(req.chapter or 1)
+        question = str(req.instruction or "").strip()
+        selected_text = str(req.payload.get("selected_text") or "").strip()[:12_000]
+        history = req.payload.get("history") or []
+        safe_history = [
+            {"role": str(item.get("role") or "user")[:20], "content": str(item.get("content") or "")[:4_000]}
+            for item in history[-8:]
+            if isinstance(item, dict) and item.get("content")
+        ]
+        if not question and not selected_text:
+            raise ValueError("请输入消息或先引用正文内容")
+
+        cfg = self.config()
+        common, ack, identity = await self._prefix(root, chapter, cfg.fast_model, workflow_id)
+        dynamic = {
+            **(await self.story_context(root, chapter)),
+            "task": "writer_chat",
+            "chapter": chapter,
+            "question": question or "请分析引用内容并给出具体建议。",
+            "selected_text": selected_text,
+            "conversation_history": safe_history,
+            "requirements": (
+                "你是中文网文写作助手。直接回答作者的问题；引用内容存在时要结合原文具体分析。"
+                "除非作者明确要求，否则不要重写整章。不得声称已经修改或保存项目文件。"
+            ),
+        }
+
+        async def on_delta(delta: str) -> None:
+            await self.publish({"type": "text_delta", "workflow_id": workflow_id, "delta": delta})
+
+        reply, usage = await self.client().stream(
+            on_delta=on_delta,
+            messages=task_messages(common, ack, dynamic),
+            model=cfg.fast_model,
+            thinking=False,
+            task="chat",
+            project_root=root,
+            prefix_id=identity,
+            workflow_id=workflow_id,
+            max_tokens=4096,
+        )
+        self._touch_usage(identity, usage)
+        await self._set(
+            workflow_id,
+            status="completed",
+            stage="answered",
+            progress=100,
+            result={"chapter": chapter, "reply": reply, "selected_text": selected_text},
+        )
 
     async def action(self, workflow_id: str, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         record = self.store.get_workflow(workflow_id)
@@ -309,7 +471,7 @@ class WriterService:
         cfg = self.config()
         common, ack, identity = await self._prefix(root, chapter, cfg.fast_model, workflow_id)
         dynamic = {
-            **latest_story_context(root, chapter), "task": "extract_commit_artifacts",
+            **(await self.story_context(root, chapter)), "task": "extract_commit_artifacts",
             "requirements": "从正文提取可提交事实并核对章纲履约。只输出 JSON；不要虚构未发生事实。",
             "json_schema": {"planned_nodes": [], "covered_nodes": [], "missed_nodes": [], "extra_nodes": [],
                             "pending_disambiguation": [], "extraction": {"accepted_events": [], "state_deltas": [],

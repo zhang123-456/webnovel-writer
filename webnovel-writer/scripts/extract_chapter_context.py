@@ -196,12 +196,16 @@ def _search_with_rag(
     chapter_num: int,
     query: str,
     top_k: int,
+    rag_config: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
     _ensure_scripts_path()
     from data_modules.config import DataModulesConfig
     from data_modules.rag_adapter import RAGAdapter
 
     config = DataModulesConfig.from_project_root(project_root)
+    for key, value in (rag_config or {}).items():
+        if hasattr(config, key):
+            setattr(config, key, value)
     adapter = RAGAdapter(config)
     intent_payload = adapter.query_router.route_intent(query)
     center_entities = list(intent_payload.get("entities") or [])
@@ -257,11 +261,19 @@ def _search_with_rag(
     }
 
 
-def _load_rag_assist(project_root: Path, chapter_num: int, outline: str) -> Dict[str, Any]:
+def _load_rag_assist(
+    project_root: Path,
+    chapter_num: int,
+    outline: str,
+    rag_config: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
     _ensure_scripts_path()
     from data_modules.config import DataModulesConfig
 
     config = DataModulesConfig.from_project_root(project_root)
+    for key, value in (rag_config or {}).items():
+        if hasattr(config, key):
+            setattr(config, key, value)
     enabled = bool(getattr(config, "context_rag_assist_enabled", True))
     top_k = max(1, int(getattr(config, "context_rag_assist_top_k", 4)))
     min_chars = max(20, int(getattr(config, "context_rag_assist_min_outline_chars", 40)))
@@ -283,7 +295,10 @@ def _load_rag_assist(project_root: Path, chapter_num: int, outline: str) -> Dict
         return base_payload
 
     try:
-        rag_payload = _search_with_rag(project_root=project_root, chapter_num=chapter_num, query=query, top_k=top_k)
+        rag_payload = _search_with_rag(
+            project_root=project_root, chapter_num=chapter_num, query=query, top_k=top_k,
+            rag_config=rag_config,
+        )
         rag_payload["enabled"] = True
         return rag_payload
     except Exception as exc:
@@ -318,7 +333,11 @@ def _load_contract_context(project_root: Path, chapter_num: int) -> Dict[str, An
     }
 
 
-def build_chapter_context_payload(project_root: Path, chapter_num: int) -> Dict[str, Any]:
+def build_chapter_context_payload(
+    project_root: Path,
+    chapter_num: int,
+    rag_config: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
     """Assemble full chapter context payload for text/json output."""
     outline = extract_chapter_outline(project_root, chapter_num)
 
@@ -330,7 +349,7 @@ def build_chapter_context_payload(project_root: Path, chapter_num: int) -> Dict[
     state_summary = extract_state_summary(project_root)
     contract_context = _load_contract_context(project_root, chapter_num)
     plot_structure = contract_context.get("plot_structure") or load_chapter_plot_structure(project_root, chapter_num)
-    rag_assist = _load_rag_assist(project_root, chapter_num, outline)
+    rag_assist = _load_rag_assist(project_root, chapter_num, outline, rag_config=rag_config)
 
     return {
         "chapter": chapter_num,
@@ -386,4 +405,3 @@ if __name__ == "__main__":
     if sys.platform == "win32":
         enable_windows_utf8_stdio()
     main()
-

@@ -38,6 +38,7 @@ def apply_plan(project_root: str | Path, payload: dict[str, Any]) -> dict[str, A
     from data_modules.story_contracts import (
         StoryContractPaths,
         persist_runtime_contracts,
+        persist_story_seed,
         render_chapter_markdown,
         write_json,
         write_marked_markdown,
@@ -59,13 +60,22 @@ def apply_plan(project_root: str | Path, payload: dict[str, Any]) -> dict[str, A
     info = state.get("project_info") or state.get("project") or {}
     genre = str(info.get("genre") or "")
     engine = StorySystemEngine(csv_dir=Path(__file__).resolve().parents[1] / "references" / "csv")
+    paths = StoryContractPaths.from_project_root(root)
+    if not paths.master_json.is_file():
+        seed_query = " ".join(filter(None, [
+            genre,
+            str(info.get("core_selling_points") or ""),
+            str(info.get("golden_finger_name") or ""),
+            str(info.get("golden_finger_type") or ""),
+        ])) or "中文网络小说"
+        seed = engine.build(query=seed_query, genre=genre or None, chapter=None)
+        persist_story_seed(root, seed["master_setting"], None, seed["anti_patterns"])
     built: list[int] = []
     for chapter in range(start, end + 1):
         contract = engine.build(query=queries[chapter], genre=genre or None, chapter=chapter)
         chapter_payload = contract.get("chapter_brief")
         if not chapter_payload:
             raise ValueError(f"第 {chapter} 章合同生成失败")
-        paths = StoryContractPaths.from_project_root(root)
         paths.chapters_dir.mkdir(parents=True, exist_ok=True)
         write_json(paths.chapter_json(chapter), chapter_payload)
         write_marked_markdown(paths.chapter_json(chapter).with_suffix(".md"), render_chapter_markdown(chapter_payload))

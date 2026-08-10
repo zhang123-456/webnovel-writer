@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "schema_version": "story-system/v1",
+    "contract_type": "VOLUME_BRIEF",
+    "generator_version": "phase2",
+    "source_trace": []
+  },
+  "volume_goal": {
+    "summary": "第1卷延续 都市异能 的主冲突"
+  },
+  "selected_tropes": [
+    "都市异能"
+  ],
+  "selected_pacing": {
+    "wave": "三章内展示能力代价与首次实战"
+  },
+  "selected_scenes": [],
+  "anti_patterns": [
+    "异能无代价",
+    "现代秩序消失",
+    "战斗后没有后果",
+    "每次揭示都只是补旁枝",
+    "连续几章原地分析",
+    "真相最后仍靠天降说明",
+    "情感靠标签",
+    "日常无冲突",
+    "角色千人一面"
+  ],
+  "system_constraints": [
+    "现代秩序下的能力反差"
+  ],
+  "overrides": {
+    "locked": {},
+    "append_only": {},
+    "override_allowed": {}
+  }
+}

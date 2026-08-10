@@ -11,7 +11,7 @@ import sys
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,6 +26,7 @@ from .watcher import FileWatcher
 # ---------------------------------------------------------------------------
 _project_root: Path | None = None
 _watcher = FileWatcher()
+_writer_rag_provider: Callable[[], dict] | None = None
 
 STATIC_DIR = Path(__file__).parent / "frontend" / "dist"
 LOCAL_CORS_ORIGINS = [
@@ -203,10 +204,24 @@ def _build_env_status(project_root: Path) -> dict:
     from data_modules.config import DataModulesConfig
 
     cfg = DataModulesConfig.from_project_root(project_root)
+    config_source = "project_env"
+    if _writer_rag_provider is not None:
+        try:
+            writer_rag = _writer_rag_provider() or {}
+            cfg.embed_base_url = str(writer_rag.get("embedding_base_url") or cfg.embed_base_url)
+            cfg.embed_model = str(writer_rag.get("embedding_model") or cfg.embed_model)
+            cfg.rerank_base_url = str(writer_rag.get("rerank_base_url") or cfg.rerank_base_url)
+            cfg.rerank_model = str(writer_rag.get("rerank_model") or cfg.rerank_model)
+            embed_ready = bool(writer_rag.get("embedding_api_key_present"))
+            rerank_ready = bool(writer_rag.get("rerank_api_key_present"))
+            config_source = "writer_credentials"
+        except Exception:
+            embed_ready = bool(str(cfg.embed_api_key or "").strip())
+            rerank_ready = bool(str(cfg.rerank_api_key or "").strip())
+    else:
+        embed_ready = bool(str(cfg.embed_api_key or "").strip())
+        rerank_ready = bool(str(cfg.rerank_api_key or "").strip())
     vector_info = _inspect_vector_db(project_root)
-
-    embed_ready = bool(str(cfg.embed_api_key or "").strip())
-    rerank_ready = bool(str(cfg.rerank_api_key or "").strip())
     vector_ready = bool(vector_info["exists"] and vector_info["size_bytes"] > 0)
 
     if vector_ready and embed_ready and rerank_ready:
@@ -221,11 +236,13 @@ def _build_env_status(project_root: Path) -> dict:
             "base_url": cfg.embed_base_url,
             "model": cfg.embed_model,
             "api_key_present": embed_ready,
+            "config_source": config_source,
         },
         "rerank": {
             "base_url": cfg.rerank_base_url,
             "model": cfg.rerank_model,
             "api_key_present": rerank_ready,
+            "config_source": config_source,
         },
         "vector_db": vector_info,
         "rag_mode": rag_mode,
@@ -260,7 +277,13 @@ def _projection_status_for_commit(project_root: Path, chapter: int, commit_paylo
 # 应用工厂
 # ---------------------------------------------------------------------------
 
-def create_app(project_root: str | Path | None = None) -> FastAPI:
+def create_app(
+    project_root: str | Path | None = None,
+    *,
+    writer_rag_provider: Callable[[], dict] | None = None,
+) -> FastAPI:
+    global _writer_rag_provider
+    _writer_rag_provider = writer_rag_provider
     if project_root:
         configure_project_root(project_root)
 
@@ -604,35 +627,47 @@ def create_app(project_root: str | Path | None = None) -> FastAPI:
         status = _build_env_status(_get_project_root())
         runtime = _build_story_runtime_health_report(_get_project_root())
         vector_db = status["vector_db"]
+        project_is_empty = int(runtime.get("chapter") or 0) <= 0 and runtime.get("latest_commit_status") == "missing"
+        vector_ready = bool(vector_db["exists"] and not vector_db["error"])
+        vector_pending = not vector_ready and project_is_empty
+        runtime_ready = bool(runtime.get("mainline_ready"))
+        runtime_pending = not runtime_ready and project_is_empty
         checks = [
             {
                 "name": "embed_api_key",
                 "ok": bool(status["embed"]["api_key_present"]),
+                "status": "ok" if status["embed"]["api_key_present"] else "error",
                 "detail": "已配置" if status["embed"]["api_key_present"] else "未配置",
             },
             {
                 "name": "rerank_api_key",
                 "ok": bool(status["rerank"]["api_key_present"]),
+                "status": "ok" if status["rerank"]["api_key_present"] else "error",
                 "detail": "已配置" if status["rerank"]["api_key_present"] else "未配置",
             },
             {
                 "name": "vector_db",
-                "ok": bool(vector_db["exists"] and not vector_db["error"]),
-                "detail": vector_db["error"]
-                or f"{vector_db['record_count']} records · {vector_db['size_bytes']} bytes",
+                "ok": vector_ready,
+                "status": "ok" if vector_ready else ("pending" if vector_pending else "error"),
+                "detail": (
+                    vector_db["error"]
+                    or ("尚无已定稿章节，首章定稿后生成向量库" if vector_pending
+                        else f"{vector_db['record_count']} records · {vector_db['size_bytes']} bytes")
+                ),
             },
             {
                 "name": "story_runtime",
-                "ok": bool(runtime.get("mainline_ready")),
-                "detail": (
+                "ok": runtime_ready,
+                "status": "ok" if runtime_ready else ("pending" if runtime_pending else "error"),
+                "detail": ("尚未规划或定稿首章，Story Runtime 等待初始化" if runtime_pending else (
                     f"chapter={runtime.get('chapter')} "
                     f"status={runtime.get('latest_commit_status')} "
                     f"fallback={','.join(runtime.get('fallback_sources') or []) or 'none'}"
-                ),
+                )),
             },
         ]
         return {
-            "ok": all(bool(item["ok"]) for item in checks),
+            "ok": all(item["status"] != "error" for item in checks),
             "rag_mode": status["rag_mode"],
             "checks": checks,
             "checked_at": datetime.now(timezone.utc).isoformat(),

@@ -13,6 +13,18 @@ class ProviderConfig(BaseModel):
     deep_model: str = "deepseek-v4-pro"
     timeout_seconds: int = Field(default=180, ge=10, le=900)
     api_key_present: bool = False
+    provider_transport: Literal["direct", "claude_sdk_bridge"] = "direct"
+    bridge_base_url: str = "https://api.deepseek.com/anthropic"
+    bridge_available: bool = False
+    embedding_provider: str = "modelscope"
+    embedding_base_url: str = "https://api-inference.modelscope.cn/v1"
+    embedding_model: str = "Qwen/Qwen3-Embedding-8B"
+    embedding_api_key_present: bool = False
+    rerank_provider: str = "jina"
+    rerank_base_url: str = "https://api.jina.ai/v1"
+    rerank_model: str = "jina-reranker-v3"
+    rerank_api_key_present: bool = False
+    rerank_uses_embedding_key: bool = False
 
 
 class SettingsUpdate(BaseModel):
@@ -21,10 +33,25 @@ class SettingsUpdate(BaseModel):
     deep_model: str = "deepseek-v4-pro"
     timeout_seconds: int = Field(default=180, ge=10, le=900)
     api_key: str | None = None
+    provider_transport: Literal["direct", "claude_sdk_bridge"] = "direct"
+    bridge_base_url: str = "https://api.deepseek.com/anthropic"
+    embedding_provider: str = "modelscope"
+    embedding_base_url: str = "https://api-inference.modelscope.cn/v1"
+    embedding_model: str = "Qwen/Qwen3-Embedding-8B"
+    embedding_api_key: str | None = None
+    rerank_provider: str = "jina"
+    rerank_base_url: str = "https://api.jina.ai/v1"
+    rerank_model: str = "jina-reranker-v3"
+    rerank_api_key: str | None = None
+    rerank_uses_embedding_key: bool = False
+
+
+class RAGTestRequest(BaseModel):
+    target: Literal["embedding", "rerank"]
 
 
 class WorkflowRequest(BaseModel):
-    type: Literal["init", "plan", "write", "review", "revise"]
+    type: Literal["init", "plan", "write", "review", "revise", "chat"]
     project_root: str | None = None
     chapter: int | None = Field(default=None, ge=1)
     volume: int | None = Field(default=None, ge=1)
@@ -115,6 +142,13 @@ class PlanPayload(BaseModel):
     end_chapter: int = Field(ge=1)
     volume_outline_markdown: str
     chapter_queries: dict[str, str]
+
+
+class GeneratedPlanPayload(BaseModel):
+    """Only the creative fields that must come from the model."""
+
+    volume_outline_markdown: str = Field(min_length=20)
+    chapter_queries: dict[str, str] = Field(default_factory=dict)
 
 
 class ExtractionPayload(BaseModel):

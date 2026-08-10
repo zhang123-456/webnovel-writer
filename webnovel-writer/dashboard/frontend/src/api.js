@@ -128,6 +128,7 @@ async function writerJSON(path, { method = 'GET', body } = {}) {
 export const fetchWriterSettings = () => writerJSON('/api/writer/settings')
 export const saveWriterSettings = body => writerJSON('/api/writer/settings', { method: 'PUT', body })
 export const testWriterSettings = () => writerJSON('/api/writer/settings/test', { method: 'POST', body: {} })
+export const testWriterRagSettings = target => writerJSON('/api/writer/settings/rag/test', { method: 'POST', body: { target } })
 export const startWriterWorkflow = body => writerJSON('/api/writer/workflows', { method: 'POST', body })
 export const fetchWriterWorkflow = id => writerJSON(`/api/writer/workflows/${id}`)
 export const writerWorkflowAction = (id, action, payload = {}) => writerJSON(`/api/writer/workflows/${id}/actions`, { method: 'POST', body: { action, payload } })
@@ -136,10 +137,25 @@ export const saveWriterDraft = (chapter, content, baseRevision) => writerJSON(`/
 export const finalizeWriterDraft = (chapter, expectedRevision) => writerJSON(`/api/writer/drafts/${chapter}/finalize`, { method: 'POST', body: { expected_revision: expectedRevision } })
 export const fetchWriterUsage = () => writerJSON('/api/writer/usage')
 
+let writerEventSource = null
+const writerEventListeners = new Set()
+
 export function subscribeWriterEvents(onMessage) {
-    const source = new EventSource(`${BASE}/api/writer/events`)
-    source.onmessage = event => {
-        try { onMessage(JSON.parse(event.data)) } catch { /* ignore */ }
+    writerEventListeners.add(onMessage)
+    if (!writerEventSource) {
+        writerEventSource = new EventSource(`${BASE}/api/writer/events`)
+        writerEventSource.onmessage = event => {
+            try {
+                const payload = JSON.parse(event.data)
+                writerEventListeners.forEach(listener => listener(payload))
+            } catch { /* ignore */ }
+        }
     }
-    return () => source.close()
+    return () => {
+        writerEventListeners.delete(onMessage)
+        if (!writerEventListeners.size && writerEventSource) {
+            writerEventSource.close()
+            writerEventSource = null
+        }
+    }
 }

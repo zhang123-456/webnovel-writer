@@ -10,19 +10,24 @@ from fastapi.responses import StreamingResponse
 
 from dashboard.app import configure_project_root, create_app as create_dashboard_app
 
-from .models import DraftUpdate, FinalizeRequest, SettingsUpdate, WorkflowAction, WorkflowRequest
-from .secrets import SecretStoreError, set_api_key
+from .models import DraftUpdate, FinalizeRequest, RAGTestRequest, SettingsUpdate, WorkflowAction, WorkflowRequest
+from .secrets import (
+    SecretStoreError,
+    set_api_key,
+    set_embedding_api_key,
+    set_rerank_api_key,
+)
 from .service import WriterService
 from .storage import WriterStore
 
 
 def create_writer_app(project_root: str | Path, *, store: WriterStore | None = None):
     root = Path(project_root).expanduser().resolve()
-    app = create_dashboard_app(root)
+    service = WriterService(root, store=store)
+    app = create_dashboard_app(root, writer_rag_provider=service.dashboard_rag_config)
     app.title = "Webnovel Writer Client"
     app.version = "0.1.0"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
-    service = WriterService(root, store=store)
     sessions: dict[str, str] = {}
 
     def _error(exc: Exception, status: int = 400) -> HTTPException:
@@ -52,7 +57,7 @@ def create_writer_app(project_root: str | Path, *, store: WriterStore | None = N
             "project_root": service.project_root,
             "workspace_root": str(workspace),
             "csrf_token": csrf,
-            "features": ["init", "plan", "write", "review", "revise", "finalize", "cache_metrics"],
+            "features": ["init", "plan", "write", "review", "revise", "chat", "finalize", "cache_metrics", "rag_provider_switching", "claude_sdk_bridge"],
         }
 
     @app.get("/api/writer/settings")
@@ -61,12 +66,16 @@ def create_writer_app(project_root: str | Path, *, store: WriterStore | None = N
 
     @app.put("/api/writer/settings", dependencies=[Depends(require_csrf)])
     def put_settings(body: SettingsUpdate):
-        service.store.save_settings(body.model_dump(exclude={"api_key"}))
-        if body.api_key:
-            try:
+        service.store.save_settings(body.model_dump(exclude={"api_key", "embedding_api_key", "rerank_api_key"}))
+        try:
+            if body.api_key:
                 set_api_key(body.api_key)
-            except SecretStoreError as exc:
-                raise _error(exc) from exc
+            if body.embedding_api_key:
+                set_embedding_api_key(body.embedding_api_key)
+            if body.rerank_api_key:
+                set_rerank_api_key(body.rerank_api_key)
+        except SecretStoreError as exc:
+            raise _error(exc) from exc
         return service.config().model_dump()
 
     @app.post("/api/writer/settings/test", dependencies=[Depends(require_csrf)])
@@ -75,10 +84,17 @@ def create_writer_app(project_root: str | Path, *, store: WriterStore | None = N
         try:
             content, usage = await service.client().complete(
                 messages=[{"role": "user", "content": "只回复 OK"}], model=cfg.fast_model, thinking=False,
-                max_tokens=8, task="connection_test", project_root=service.project_root,
+                max_tokens=32, task="connection_test", project_root=service.project_root,
                 prefix_id="connection-test", is_warmup=True,
             )
             return {"ok": content.upper().startswith("OK"), "model": cfg.fast_model, "latency_ms": usage["latency_ms"]}
+        except Exception as exc:
+            raise _error(exc, 502) from exc
+
+    @app.post("/api/writer/settings/rag/test", dependencies=[Depends(require_csrf)])
+    async def test_rag_settings(body: RAGTestRequest):
+        try:
+            return await service.test_rag(body.target)
         except Exception as exc:
             raise _error(exc, 502) from exc
 
