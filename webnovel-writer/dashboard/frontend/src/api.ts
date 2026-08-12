@@ -13,7 +13,7 @@ export async function fetchJSON(path: string, params: JsonRecord = {}) {
         }
     }
 
-    const response = await fetch(url.toString())
+    const response = await fetch(url.toString(), { cache: 'no-store', credentials: 'same-origin' })
     if (!response.ok) {
         throw new Error(`${response.status} ${response.statusText}`)
     }
@@ -121,6 +121,7 @@ async function writerJSON(path: string, { method = 'GET', body }: { method?: str
     const hasBody = body !== undefined
     const response = await fetch(`${BASE}${path}`, {
         method,
+        cache: 'no-store',
         credentials: 'same-origin',
         headers: {
             ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
@@ -219,8 +220,9 @@ export const compactAgentSession = id => writerJSON(`/api/agent/sessions/${id}/c
 export const fetchAgentApprovals = status => writerJSON(`/api/agent/approvals${status ? `?status=${encodeURIComponent(status)}` : ''}`)
 export const resolveAgentApproval = (id, action) => writerJSON(`/api/agent/approvals/${id}/actions`, { method: 'POST', body: { action } })
 
-export function subscribeAgentEvents(id, onMessage, onError) {
+export function subscribeAgentEvents(id, onMessage, onError, onOpen) {
     const source = new EventSource(`${BASE}/api/agent/sessions/${encodeURIComponent(id)}/events`)
+    source.onopen = () => onOpen?.()
     source.onmessage = event => {
         try { onMessage(JSON.parse(event.data)) } catch { /* ignore malformed event */ }
     }

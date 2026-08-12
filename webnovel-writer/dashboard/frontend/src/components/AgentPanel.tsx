@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     abortAgentSession,
     compactAgentSession,
@@ -65,17 +65,27 @@ export default function AgentPanel({ initialSessionId = '', compact = false }) {
     const [busy, setBusy] = useState(false)
     const [connection, setConnection] = useState('idle')
     const [error, setError] = useState('')
+    const activeSessionIdRef = useRef('')
+    const sessionRequestRef = useRef(0)
 
     const sortSessions = records => [...records].sort((left, right) => String(right.updated_at || right.created_at || '').localeCompare(String(left.updated_at || left.created_at || '')))
     const refreshSessions = useCallback(() => fetchAgentSessions().then(records => setSessions(sortSessions(records))), [])
     const refreshApprovals = useCallback(() => fetchAgentApprovals('pending').then(setApprovals), [])
     const refreshSession = useCallback(async id => {
         if (!id) return
+        const request = ++sessionRequestRef.current
         const value = await fetchAgentSession(id)
+        if (activeSessionIdRef.current !== id || sessionRequestRef.current !== request) return value
         setSession(value)
         if (!value.is_streaming) { setStreaming(''); setThinkingStreaming('') }
         return value
     }, [])
+    const selectSession = useCallback(async id => {
+        if (!id) return
+        activeSessionIdRef.current = id
+        sessionRequestRef.current += 1
+        return refreshSession(id)
+    }, [refreshSession])
 
     useEffect(() => {
         Promise.all([fetchAgentCapabilities(), fetchAgentModels(), fetchAgentSessions(), fetchAgentApprovals('pending'), fetchAgentPreferences()])
@@ -91,9 +101,9 @@ export default function AgentPanel({ initialSessionId = '', compact = false }) {
                 if (first) setProviderModel(`${first.provider}/${first.model_id}`)
                 if ((caps.thinking_levels || []).includes(preferences.thinking_level)) setThinkingLevel(preferences.thinking_level)
                 const initial = sortedSessions.find(record => record.id === initialSessionId) || sortedSessions[0]
-                if (initial) refreshSession(initial.id).catch(() => {})
+                if (initial) selectSession(initial.id).catch(() => {})
             }).catch(err => setError(err.message))
-    }, [refreshSession, initialSessionId])
+    }, [selectSession, initialSessionId])
 
     useEffect(() => {
         if (!session?.id) return undefined
@@ -108,7 +118,15 @@ export default function AgentPanel({ initialSessionId = '', compact = false }) {
                 refreshSessions().catch(() => {})
             }
             if (event.type === 'approval.required') refreshApprovals().catch(() => {})
-        }, () => setConnection('reconnecting'))
+        }, () => {
+            setConnection('reconnecting')
+            refreshSession(session.id).catch(() => {})
+        }, () => {
+            setConnection('connected')
+            refreshSession(session.id).catch(() => {})
+            refreshSessions().catch(() => {})
+            refreshApprovals().catch(() => {})
+        })
     }, [session?.id, refreshApprovals, refreshSession, refreshSessions])
 
     useEffect(() => {
@@ -125,10 +143,28 @@ export default function AgentPanel({ initialSessionId = '', compact = false }) {
     }, [session?.id, composerSessionId, input])
 
     useEffect(() => {
-        if (!session?.is_streaming) return undefined
-        const timer = setInterval(() => refreshSession(session.id).catch(() => {}), 2500)
-        return () => clearInterval(timer)
-    }, [session?.id, session?.is_streaming, refreshSession])
+        if (!session?.id) return undefined
+        const interval = session.is_streaming || session.status === 'running' ? 2500 : 10_000
+        const timer = window.setInterval(() => refreshSession(session.id).catch(() => {}), interval)
+        return () => window.clearInterval(timer)
+    }, [session?.id, session?.is_streaming, session?.status, refreshSession])
+
+    useEffect(() => {
+        const refreshOverview = () => {
+            refreshSessions().catch(() => {})
+            refreshApprovals().catch(() => {})
+            if (activeSessionIdRef.current) refreshSession(activeSessionIdRef.current).catch(() => {})
+        }
+        const timer = window.setInterval(refreshOverview, 5000)
+        const onVisibilityChange = () => { if (document.visibilityState === 'visible') refreshOverview() }
+        window.addEventListener('focus', refreshOverview)
+        document.addEventListener('visibilitychange', onVisibilityChange)
+        return () => {
+            window.clearInterval(timer)
+            window.removeEventListener('focus', refreshOverview)
+            document.removeEventListener('visibilitychange', onVisibilityChange)
+        }
+    }, [refreshApprovals, refreshSession, refreshSessions])
 
     const create = async () => {
         setBusy(true); setError(''); setEvents([]); setStreaming(''); setThinkingStreaming('')
@@ -137,6 +173,8 @@ export default function AgentPanel({ initialSessionId = '', compact = false }) {
             const model = separator > 0 ? { provider: providerModel.slice(0, separator), modelId: providerModel.slice(separator + 1) } : undefined
             if (model) await saveAgentPreferences({ model_provider: model.provider, model_id: model.modelId, thinking_level: thinkingLevel })
             const value = await createAgentSession({ mode: 'agent', thinkingLevel, ...(model ? { model } : {}) })
+            activeSessionIdRef.current = value.id
+            sessionRequestRef.current += 1
             setSession(value); await refreshSessions()
         } catch (err) { setError(err.message) } finally { setBusy(false) }
     }
@@ -191,7 +229,7 @@ export default function AgentPanel({ initialSessionId = '', compact = false }) {
         <div className="agent-workspace">
             <aside className="agent-sidebar writer-panel">
                 <div className="agent-panel-title"><h3>会话记录</h3><span>{sessions.length}</span></div>
-                <div className="agent-session-list">{sessions.map(item => <button className={`${session?.id === item.id ? 'active' : ''} ${approvalCounts[item.id] ? 'has-approval' : ''}`.trim()} key={item.id} onClick={() => refreshSession(item.id).catch(err => setError(err.message))}><span className="agent-session-heading"><strong>{item.title || '未命名会话'}</strong>{approvalCounts[item.id] ? <b>{approvalCounts[item.id]} 项待审批</b> : null}</span><small>{item.model_provider}/{item.model_id || '自动'} · {item.status}{item.rag_enabled ? ' · 自动 RAG' : ''}</small><small>最近处理：{item.updated_at ? new Date(item.updated_at).toLocaleString() : '—'}</small></button>)}</div>
+                <div className="agent-session-list">{sessions.map(item => <button className={`${session?.id === item.id ? 'active' : ''} ${approvalCounts[item.id] ? 'has-approval' : ''}`.trim()} key={item.id} onClick={() => selectSession(item.id).catch(err => setError(err.message))}><span className="agent-session-heading"><strong>{item.title || '未命名会话'}</strong>{approvalCounts[item.id] ? <b>{approvalCounts[item.id]} 项待审批</b> : null}</span><small>{item.model_provider}/{item.model_id || '自动'} · {item.status}{item.rag_enabled ? ' · 自动 RAG' : ''}</small><small>最近处理：{item.updated_at ? new Date(item.updated_at).toLocaleString() : '—'}</small></button>)}</div>
                 {session && <div className="agent-delete-session"><button disabled={busy || session.is_streaming || session.status === 'running'} title={session.is_streaming || session.status === 'running' ? '正在对话或排队执行的会话不能删除，请先中止或等待完成' : '删除当前会话'} onClick={async () => {
                     if (!window.confirm('删除这个会话记录？删除后无法恢复。')) return
                     setBusy(true); setError('')
@@ -201,8 +239,8 @@ export default function AgentPanel({ initialSessionId = '', compact = false }) {
                         const records = sortSessions(await fetchAgentSessions())
                         setSessions(records)
                         const next = records.find(item => item.id !== deletedId)
-                        if (next) await refreshSession(next.id)
-                        else setSession(null)
+                        if (next) await selectSession(next.id)
+                        else { activeSessionIdRef.current = ''; sessionRequestRef.current += 1; setSession(null) }
                     } catch (err) { setError(err.message) }
                     finally { setBusy(false) }
                 }}>删除当前会话</button>{session.is_streaming || session.status === 'running' ? <small>会话处理中，暂时不能删除</small> : null}</div>}
