@@ -2,35 +2,33 @@
   "meta": {
     "schema_version": "story-system/v1",
     "contract_type": "REVIEW_CONTRACT",
-    "generator_version": "phase2",
-    "source_trace": []
+    "chapter": 1
   },
-  "must_check": [],
-  "blocking_rules": [],
-  "genre_specific_risks": [
-    "都市异能"
-  ],
-  "anti_patterns": [
-    "异能无代价",
-    "现代秩序消失",
-    "战斗后没有后果",
-    "每次揭示都只是补旁枝",
-    "连续几章原地分析",
-    "真相最后仍靠天降说明",
-    "情感靠标签",
-    "日常无冲突",
-    "角色千人一面"
-  ],
-  "system_constraints": [
-    "现代秩序下的能力反差"
-  ],
-  "review_thresholds": {
-    "blocking_count": 0,
-    "missed_nodes": 0
-  },
-  "overrides": {
-    "locked": {},
-    "append_only": {},
-    "override_allowed": {}
-  }
+  "summary": "草稿基本完成第1章核心目标：让主角收到旧手机来电并卷入案件，能力首次被动触发、苏晚到场、童年暗号悬念均已呈现。但存在录音机功能与大纲设定不符的严重偏差，以及世界观遮挡口径缺失等问题，需针对性修正。",
+  "issues": [
+    {
+      "severity": "high",
+      "category": "情节不一致",
+      "description": "大纲明确本场录音机‘会重复死者遗言’，草稿中却播放林夕十年前的警告，并未涉及死者遗言，将导致后续‘假回声’‘深度回溯代价’等情节链的物件功能基础被破坏。",
+      "location": "林默在货柜发现录音机至章节末尾",
+      "fix_hint": "将录音机内容改为循环播放一段不明死者的遗言（如陌生人的最后话语），同时让林默通过能力闪回或后续分析，从遗言中解析出兄妹暗号，保持线索与大纲伏笔闭合。",
+      "blocking": false
+    },
+    {
+      "severity": "medium",
+      "category": "世界观交代缺失",
+      "description": "大纲要求‘交代警戒线与事故口径’，草稿仅完成警戒线封锁，未提及调查局对外的事故掩饰口径（如煤气泄漏、设备故障等），导致异常事件被官方遮蔽的‘雾城’特色弱化。",
+      "location": "苏晚出场后的现场处理描写",
+      "fix_hint": "在苏晚与同事的对话或对讲机内容中插入一句对外口径，如‘对外通报仍是设备泄漏，注意维持现场’等，快速建立异常被掩盖的日常。",
+      "blocking": false
+    },
+    {
+      "severity": "low",
+      "category": "能力触发描写模糊",
+      "description": "‘能力首次被动触发’节点已达成，但用‘耳鸣’‘碎片’呈现，未明确这是‘回声档案’的记忆回溯能力，容易让读者忽略这是金手指登场。",
+      "location": "林默触碰录音机触发闪回段落",
+      "fix_hint": "增加一句内心感知描写，如‘那不止是耳鸣——而是某种侵入式的回放，周遭的温度与声音都成了另一段记忆’，以强化能力觉醒的标识感。",
+      "blocking": false
+    }
+  ]
 }
