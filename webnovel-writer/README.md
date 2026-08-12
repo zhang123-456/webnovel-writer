@@ -14,7 +14,7 @@
 | 题材/写法数据 | 9 CSV | `references/csv/*.csv` |
 | 题材模板 | 按题材 | `templates/genres/*.md` |
 | Dashboard 前端 | 预打包 | `dashboard/frontend/dist/`（随包发布，无需本地构建） |
-| DeepSeek Writer | 本地客户端 | `writer/`（FastAPI 编排、草稿、缓存和受控定稿） |
+| Writer + Pi Agent | TypeScript 本地客户端 | `src/server/`、`src/agent/` 与 `dashboard/frontend/`（草稿、持久 Agent 会话、受控领域工具和人工确认） |
 
 ### 7 个 Skill
 
@@ -56,13 +56,13 @@ RAG 检索需在书项目根目录配置 `.env`（缺失时自动退回 BM25 关
 
 ## 最小验证
 
-启动 DeepSeek 写作客户端：
+统一启动全部本地服务：
 
 ```bash
-python -X utf8 scripts/webnovel.py --project-root "<书项目根目录>" client
+node dist/cli.cjs --project-root "<书项目根目录>" start
 ```
 
-Writer Client 会复用现有 runtime；原 Dashboard 继续保持只读。
+该入口在同一进程启动 Dashboard、Writer API、Pi Agent、Agent SSE 与文件监听；访问 `/api/health` 可检查所有服务。源码开发环境也可以执行 `npm start -- --project-root "<书项目根目录>"`，命令会先构建全部前端与运行时产物。Pi Agent 固定使用当前书项目作为 cwd，并且只注册 `story_*` 领域工具。
 
 ```bash
 # 路径 / 项目根 / Story System 健康预检

@@ -31,6 +31,8 @@ Thumbs.db
 node_modules/
 .npm-cache/
 dist/
+!webnovel-writer/dist/
+!webnovel-writer/dist/**
 !webnovel-writer/dashboard/frontend/dist/
 !webnovel-writer/dashboard/frontend/dist/**
 nul

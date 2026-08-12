@@ -19,7 +19,6 @@ from writer.models import GeneratedPlanPayload, ReviewPayload
 from writer.prompts import build_common_context, canonical_json, prefix_id, task_messages
 from writer.storage import WriterStore
 from writer.deepseek import DeepSeekClient
-from writer.claude_bridge import ClaudeSDKBridgeClient
 from writer.models import ProviderConfig, WorkflowRequest
 from writer.runtime import apply_plan, finalize_draft, initialize_project
 from writer.service import WriterService
@@ -298,39 +297,6 @@ async def test_deepseek_console_emits_full_reply_reasoning_and_usage(monkeypatch
     assert events[1]["content"] == "先核对人物关系。"
     assert events[2]["content"] == "完整 AI 回复"
     assert events[3]["prompt_cache_hit_tokens"] == 12
-
-
-@pytest.mark.asyncio
-async def test_claude_bridge_uses_same_console_and_usage_contract(monkeypatch, tmp_path):
-    events = []
-
-    async def sink(event):
-        events.append(event)
-
-    async def fake_invoke(self, payload, *, on_delta=None):
-        if on_delta:
-            await on_delta("桥接正文")
-        return "桥接正文", "桥接思考", {
-            "prompt_cache_hit_tokens": 30,
-            "prompt_cache_miss_tokens": 10,
-            "completion_tokens": 6,
-        }
-
-    monkeypatch.setattr("writer.claude_bridge.shutil.which", lambda _: sys.executable)
-    monkeypatch.setattr(ClaudeSDKBridgeClient, "_invoke", fake_invoke)
-    client = ClaudeSDKBridgeClient(
-        ProviderConfig(provider_transport="claude_sdk_bridge", bridge_available=True),
-        "secret", WriterStore(tmp_path / "writer.db"), event_sink=sink,
-    )
-    content, usage = await client.complete(
-        messages=[{"role": "user", "content": "写作"}], model="deepseek-v4-flash", thinking=False,
-        task="write", project_root="book", prefix_id="prefix", workflow_id="bridge-1",
-    )
-
-    assert content == "桥接正文"
-    assert usage["prompt_cache_hit_tokens"] == 30
-    assert any(event["event"] == "reasoning" and event["content"] == "桥接思考" for event in events)
-    assert any(event["event"] == "response" and event["transport"] == "claude_sdk_bridge" for event in events)
 
 
 @pytest.mark.asyncio

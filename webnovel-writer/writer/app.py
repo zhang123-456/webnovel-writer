@@ -57,7 +57,7 @@ def create_writer_app(project_root: str | Path, *, store: WriterStore | None = N
             "project_root": service.project_root,
             "workspace_root": str(workspace),
             "csrf_token": csrf,
-            "features": ["init", "plan", "write", "review", "revise", "chat", "finalize", "cache_metrics", "rag_provider_switching", "claude_sdk_bridge"],
+            "features": ["init", "plan", "write", "review", "revise", "chat", "finalize", "cache_metrics", "rag_provider_switching"],
         }
 
     @app.get("/api/writer/settings")

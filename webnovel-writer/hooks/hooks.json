@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -X utf8 \"${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/session-start.cjs\"",
             "timeout": 5
           }
         ]
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -X utf8 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_runtime_write.py\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/guard-runtime-write.cjs\"",
             "timeout": 5
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -X utf8 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_runtime_write.py\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/guard-runtime-write.cjs\"",
             "timeout": 5
           }
         ]

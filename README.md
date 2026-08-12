@@ -152,10 +152,10 @@ Dashboard 是个只读面板，能看项目状态、实体关系图、章节内�
 客户端提供创建小说、大纲规划、正文生成、深度审查、改稿、人工定稿和缓存命中统计：
 
 ```bash
-python -X utf8 webnovel-writer/scripts/webnovel.py --project-root "<书项目根目录>" client
+node webnovel-writer/dist/cli.cjs --project-root "<书项目根目录>" start
 ```
 
-首次打开后在“模型设置”填写 DeepSeek API Key。密钥保存在系统凭据库，正文只有在用户点击“人工确认并定稿”后才进入 Story System 提交链。详细说明见 [DeepSeek 本地写作客户端](docs/guides/deepseek-client.md)。
+该命令会在同一个进程中启动 Dashboard、Writer API、Pi Agent 会话层、Agent SSE 和文件监听，并通过 `/api/health` 报告服务状态。Writer 的“Pi Agent”标签支持持久会话、模型与 thinking level 选择、中止、压缩、工具调用和人工确认。Agent 只拥有 `story_*` 领域工具，不开放 Bash、Edit、Write 或任意 cwd；正文、大纲和备份只有在作者确认后才进入 TypeScript Story Runtime。详细设计见 [Pi Agent 接入方案](docs/architecture/pi-agent-writer-integration-plan-2026-08-11.md)。
 
 ## 写章工作流
 

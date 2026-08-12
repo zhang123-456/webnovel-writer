@@ -13,9 +13,6 @@ class ProviderConfig(BaseModel):
     deep_model: str = "deepseek-v4-pro"
     timeout_seconds: int = Field(default=180, ge=10, le=900)
     api_key_present: bool = False
-    provider_transport: Literal["direct", "claude_sdk_bridge"] = "direct"
-    bridge_base_url: str = "https://api.deepseek.com/anthropic"
-    bridge_available: bool = False
     embedding_provider: str = "modelscope"
     embedding_base_url: str = "https://api-inference.modelscope.cn/v1"
     embedding_model: str = "Qwen/Qwen3-Embedding-8B"
@@ -33,8 +30,6 @@ class SettingsUpdate(BaseModel):
     deep_model: str = "deepseek-v4-pro"
     timeout_seconds: int = Field(default=180, ge=10, le=900)
     api_key: str | None = None
-    provider_transport: Literal["direct", "claude_sdk_bridge"] = "direct"
-    bridge_base_url: str = "https://api.deepseek.com/anthropic"
     embedding_provider: str = "modelscope"
     embedding_base_url: str = "https://api-inference.modelscope.cn/v1"
     embedding_model: str = "Qwen/Qwen3-Embedding-8B"

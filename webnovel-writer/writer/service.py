@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-import shutil
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-from .claude_bridge import ClaudeSDKBridgeClient
 from .deepseek import DeepSeekClient, DeepSeekError
 from .models import (
     CommitArtifactsPayload,
@@ -49,13 +47,6 @@ class WriterService:
             deep_model=stored.get("deep_model", "deepseek-v4-pro"),
             timeout_seconds=int(stored.get("timeout_seconds", 180)),
             api_key_present=bool(get_api_key()),
-            provider_transport=stored.get("provider_transport", "direct"),
-            bridge_base_url=stored.get("bridge_base_url", "https://api.deepseek.com/anthropic"),
-            bridge_available=bool(
-                shutil.which("node")
-                and (Path(__file__).resolve().parents[1] / "bridge" / "worker.mjs").is_file()
-                and (Path(__file__).resolve().parents[1] / "bridge" / "node_modules" / "@anthropic-ai" / "sdk").is_dir()
-            ),
             embedding_provider=stored.get("embedding_provider", "modelscope"),
             embedding_base_url=stored.get("embedding_base_url", "https://api-inference.modelscope.cn/v1"),
             embedding_model=stored.get("embedding_model", "Qwen/Qwen3-Embedding-8B"),
@@ -69,10 +60,6 @@ class WriterService:
 
     def client(self) -> LLMProvider:
         config = self.config()
-        if config.provider_transport == "claude_sdk_bridge":
-            if not config.bridge_available:
-                raise DeepSeekError("Claude SDK Bridge 尚未安装；请在 webnovel-writer/bridge 运行 npm install")
-            return ClaudeSDKBridgeClient(config, get_api_key(), self.store, event_sink=self.publish)
         return DeepSeekClient(config, get_api_key(), self.store, event_sink=self.publish)
 
     def rag_config(self) -> dict[str, Any]:
