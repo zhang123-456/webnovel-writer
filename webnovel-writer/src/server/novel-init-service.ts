@@ -55,7 +55,22 @@ export function initMissingFields(value: InitDraft): string[] {
 
 export function parseModelJson(content: string): Record<string, unknown> {
   const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()
-  const value = JSON.parse(clean) as unknown
+  let candidate = clean
+  const start = candidate.indexOf('{')
+  if (start >= 0) {
+    let depth = 0, quoted = false, escaped = false, end = -1
+    for (let index = start; index < candidate.length; index += 1) {
+      const character = candidate[index]!
+      if (escaped) { escaped = false; continue }
+      if (quoted && character === '\\') { escaped = true; continue }
+      if (character === '"') { quoted = !quoted; continue }
+      if (quoted) continue
+      if (character === '{') depth += 1
+      if (character === '}' && --depth === 0) { end = index + 1; break }
+    }
+    if (end > start) candidate = candidate.slice(start, end)
+  }
+  const value = JSON.parse(candidate) as unknown
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('DeepSeek 返回的初始化结果不是 JSON 对象')
   return value as Record<string, unknown>
 }

@@ -1,0 +1,75 @@
+{
+  "chapter": 22,
+  "events": [
+    {
+      "chapter": 22,
+      "description": "对话前置强开场：门开，秦山河盯着江晨喊'石头，你回来啦'（兑现第21章钩子）",
+      "id": "ch22_ev1",
+      "type": "钩子兑现",
+      "event_id": "ch0022-event-1"
+    },
+    {
+      "chapter": 22,
+      "description": "老刘解围并认出'小江'，屋内老兵热情围观（轻喜反应链）",
+      "id": "ch22_ev2",
+      "type": "关系回收",
+      "event_id": "ch0022-event-2"
+    },
+    {
+      "chapter": 22,
+      "description": "老刘补述私信由老秦家孙子代发、老人惦记数日（可信度补全+情感增量）",
+      "id": "ch22_ev3",
+      "type": "细节补全",
+      "event_id": "ch0022-event-3"
+    },
+    {
+      "chapter": 22,
+      "description": "秦山河讲述与石头的往事：同村参军、煮鸡蛋、战壕约定'活着的替死了的回家看看'、石头端火力点牺牲、七十余年清明代祭",
+      "id": "ch22_ev4",
+      "type": "核心素材",
+      "event_id": "ch0022-event-4"
+    },
+    {
+      "chapter": 22,
+      "description": "铁皮饼干盒取出石头未写完的家书，半截铅笔停在'漏'字最后一捺，交予江晨",
+      "id": "ch22_ev5",
+      "type": "信物交付",
+      "event_id": "ch0022-event-5"
+    },
+    {
+      "chapter": 22,
+      "description": "江晨承诺'这首歌我一定替你们唱给他们听'（信物入歌承诺成立）",
+      "id": "ch22_ev6",
+      "type": "承诺",
+      "event_id": "ch0022-event-6"
+    },
+    {
+      "chapter": 22,
+      "description": "老刘表示老兵们开放日都去、等着听新歌（F024点染）",
+      "id": "ch22_ev7",
+      "type": "伏笔点染",
+      "event_id": "ch0022-event-7"
+    },
+    {
+      "chapter": 22,
+      "description": "回程升华：歌曲之魂=活着的人把两个人的日子过成花；江晨把故事原原本本讲给钟嘉嘉（感情线补位）",
+      "id": "ch22_ev8",
+      "type": "主题升华+感情线",
+      "event_id": "ch0022-event-8"
+    },
+    {
+      "chapter": 22,
+      "description": "周薄森来电：开放日文艺演出，首长点名要江晨上（呼应F025）",
+      "id": "ch22_ev9",
+      "type": "章末钩子事件",
+      "event_id": "ch0022-event-9"
+    },
+    {
+      "chapter": 22,
+      "description": "钟嘉嘉消息：爷爷听完秦山河与石头的故事，决定开放日出席（F019推进，第23章已落地）",
+      "id": "ch22_ev10",
+      "type": "章末悬念升级",
+      "event_id": "ch0022-event-10"
+    }
+  ]
+}

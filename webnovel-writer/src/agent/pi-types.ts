@@ -24,11 +24,14 @@ export interface AgentSessionRecord {
   created_at: string
   updated_at: string
   rag_enabled: number
+  auto_approve: number
 }
 
 export interface AgentSessionState extends AgentSessionRecord {
   is_streaming: boolean
   is_compacting: boolean
+  queue_depth: number
+  waiting_approval_count: number
   messages: unknown[]
   context_usage: unknown | null
   active_tools: string[]
@@ -40,6 +43,7 @@ export interface StableAgentEvent {
   session_id: string
   type:
     | 'session.ready'
+    | 'run.queued'
     | 'run.started'
     | 'message.started'
     | 'message.delta'
@@ -48,7 +52,9 @@ export interface StableAgentEvent {
     | 'tool.started'
     | 'tool.updated'
     | 'tool.completed'
-    | 'approval.required'
+     | 'approval.required'
+     | 'approval.auto_started'
+     | 'approval.resolved'
     | 'usage.updated'
     | 'context.compaction_started'
     | 'context.compaction_completed'

@@ -19,6 +19,10 @@ test('serves project state and SQLite chapters from TypeScript runtime', async (
   const projectRoot = await mkdtemp(join(tmpdir(), 'webnovel-server-'))
   const dataDir = join(projectRoot, '.webnovel')
   await mkdir(dataDir)
+  await mkdir(join(projectRoot, '正文'))
+  await writeFile(join(projectRoot, '正文', '第10章.md'), '10')
+  await writeFile(join(projectRoot, '正文', '第2章.md'), '2')
+  await writeFile(join(projectRoot, '正文', '第001章.md'), '1')
   await writeFile(join(dataDir, 'state.json'), JSON.stringify({ title: 'TS test' }))
   const db = new DatabaseSync(join(dataDir, 'index.db'))
   db.exec('CREATE TABLE chapters(chapter INTEGER, title TEXT); INSERT INTO chapters VALUES(1, \'Start\')')
@@ -29,6 +33,9 @@ test('serves project state and SQLite chapters from TypeScript runtime', async (
   assert.equal(project.json().title, 'TS test')
   const chapters = await app.inject({ method: 'GET', url: '/api/chapters' })
   assert.deepEqual(chapters.json(), [{ chapter: 1, title: 'Start' }])
+  const files = await app.inject({ method: 'GET', url: '/api/files/tree' })
+  const manuscriptDirectory = files.json().items.find((item: { name: string }) => item.name === '正文')
+  assert.deepEqual(manuscriptDirectory.children.map((item: { name: string }) => item.name), ['第001章.md', '第2章.md', '第10章.md'])
   const health = await app.inject({ method: 'GET', url: '/api/health' })
   assert.equal(health.statusCode, 200)
   assert.deepEqual(health.json().services, {
@@ -38,6 +45,199 @@ test('serves project state and SQLite chapters from TypeScript runtime', async (
   assert.equal(writerCapabilities.statusCode, 404)
   assert.equal(existsSync(join(dataDir, 'writer.db')), false)
   await app.close()
+})
+
+test('allows failed Agent workflow records to be cleaned up', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'webnovel-failed-workflow-'))
+  await mkdir(join(projectRoot, '.webnovel'), { recursive: true })
+  await writeFile(join(projectRoot, '.webnovel', 'state.json'), JSON.stringify({ title: 'Failed workflow cleanup' }))
+  const app = await createApp({ projectRoot, staticDir: join(projectRoot, 'missing'), writer: true, agentBackend: new FakeAgentBackend(), secretStore: new MemorySecretStore() })
+  try {
+    const capabilities = await app.inject({ method: 'GET', url: '/api/writer/capabilities' })
+    const headers = { 'x-csrf-token': capabilities.json().csrf_token as string }
+    const started = await app.inject({ method: 'POST', url: '/api/writer/workflows', headers, payload: { type: 'unsupported_test_workflow' } })
+    let workflow = started.json()
+    for (let attempt = 0; attempt < 40 && ['queued', 'running'].includes(workflow.status); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      workflow = (await app.inject({ method: 'GET', url: `/api/writer/workflows/${workflow.id}` })).json()
+    }
+    assert.equal(workflow.status, 'failed')
+    const removed = await app.inject({ method: 'DELETE', url: `/api/writer/workflows/${workflow.id}`, headers })
+    assert.equal(removed.statusCode, 200)
+    assert.equal(removed.json().status, 'failed')
+    assert.equal((await app.inject({ method: 'GET', url: `/api/writer/workflows/${workflow.id}` })).statusCode, 404)
+
+    const completedStart = await app.inject({ method: 'POST', url: '/api/writer/workflows', headers, payload: { type: 'write', chapter: 1, execution_mode: 'agent' } })
+    let completed = completedStart.json()
+    for (let attempt = 0; attempt < 40 && ['queued', 'running'].includes(completed.status); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      completed = (await app.inject({ method: 'GET', url: `/api/writer/workflows/${completed.id}` })).json()
+    }
+    assert.equal(completed.status, 'completed')
+    const completedRemoved = await app.inject({ method: 'DELETE', url: `/api/writer/workflows/${completed.id}`, headers })
+    assert.equal(completedRemoved.statusCode, 200)
+    assert.equal(completedRemoved.json().status, 'completed')
+  } finally { await app.close() }
+})
+
+test('activates a selected novel through the unified runtime switch callback', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'webnovel-project-switch-'))
+  const currentRoot = join(workspace, 'current'), targetRoot = join(workspace, 'target')
+  for (const [root, title] of [[currentRoot, 'Current'], [targetRoot, 'Target']] as const) {
+    await mkdir(join(root, '.webnovel'), { recursive: true })
+    await writeFile(join(root, '.webnovel', 'state.json'), JSON.stringify({ project_info: { title }, progress: {} }))
+  }
+  let switchedTo = ''
+  const app = await createApp({
+    projectRoot: currentRoot, staticDir: join(workspace, 'missing'), writer: true,
+    agentBackend: new FakeAgentBackend(), secretStore: new MemorySecretStore(),
+    switchProject: async root => { switchedTo = root },
+  })
+  try {
+    const capabilities = await app.inject({ method: 'GET', url: '/api/writer/capabilities' })
+    const response = await app.inject({
+      method: 'POST', url: '/api/writer/projects/activate', headers: { 'x-csrf-token': capabilities.json().csrf_token },
+      payload: { project_root: targetRoot },
+    })
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.json().switching, true)
+    assert.equal(switchedTo, targetRoot)
+  } finally { await app.close() }
+})
+
+test('shares Embedding and Rerank settings across novels in one workspace', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'webnovel-shared-rag-'))
+  const firstRoot = join(workspaceRoot, 'first'), secondRoot = join(workspaceRoot, 'second')
+  for (const root of [firstRoot, secondRoot]) {
+    await mkdir(join(root, '.webnovel'), { recursive: true })
+    await writeFile(join(root, '.webnovel', 'state.json'), JSON.stringify({ project_info: { title: root === firstRoot ? 'First' : 'Second' } }))
+  }
+  const firstApp = await createApp({ projectRoot: firstRoot, workspaceRoot, staticDir: join(workspaceRoot, 'missing'), writer: true, agentBackend: new FakeAgentBackend(), secretStore: new MemorySecretStore() })
+  const capabilities = await firstApp.inject({ method: 'GET', url: '/api/writer/capabilities' })
+  const saved = await firstApp.inject({
+    method: 'PUT', url: '/api/writer/settings', headers: { 'x-csrf-token': capabilities.json().csrf_token },
+    payload: {
+      embedding_provider: 'custom', embedding_base_url: 'https://embedding.shared.test/v1', embedding_model: 'shared-embed', embedding_model_priority: ['shared-embed', 'backup-embed'],
+      rerank_provider: 'custom', rerank_base_url: 'https://rerank.shared.test/v1', rerank_model: 'shared-rerank', rerank_model_priority: ['shared-rerank'], rerank_uses_embedding_key: true,
+    },
+  })
+  assert.equal(saved.json().rag_settings_scope, 'workspace')
+  await firstApp.close()
+
+  const secondApp = await createApp({ projectRoot: secondRoot, workspaceRoot, staticDir: join(workspaceRoot, 'missing'), writer: true, agentBackend: new FakeAgentBackend(), secretStore: new MemorySecretStore() })
+  try {
+    const settings = (await secondApp.inject({ method: 'GET', url: '/api/writer/settings' })).json()
+    assert.equal(settings.embedding_model, 'shared-embed')
+    assert.deepEqual(settings.embedding_model_priority, ['shared-embed', 'backup-embed'])
+    assert.equal(settings.rerank_model, 'shared-rerank')
+    assert.equal(settings.rerank_uses_embedding_key, true)
+    assert.equal(existsSync(join(workspaceRoot, '.webnovel-shared', 'rag-settings.json')), true)
+    const database = new DatabaseSync(join(secondRoot, '.webnovel', 'writer.db'), { readOnly: true })
+    assert.equal(database.prepare("SELECT value FROM settings WHERE key='embedding_model'").get(), undefined)
+    database.close()
+  } finally { await secondApp.close() }
+})
+
+test('moves only inactive novels through trash, restore and confirmed permanent deletion', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'webnovel-project-trash-api-'))
+  const currentRoot = join(workspace, 'current'), targetRoot = join(workspace, 'target')
+  for (const [root, title] of [[currentRoot, 'Current'], [targetRoot, 'Target']] as const) {
+    await mkdir(join(root, '.webnovel'), { recursive: true })
+    await writeFile(join(root, '.webnovel', 'state.json'), JSON.stringify({ project_info: { title }, progress: {} }))
+    await writeFile(join(root, '正文.md'), `${title} content`)
+  }
+  const app = await createApp({ projectRoot: currentRoot, staticDir: join(workspace, 'missing'), writer: true, agentBackend: new FakeAgentBackend(), secretStore: new MemorySecretStore() })
+  try {
+    const capabilities = await app.inject({ method: 'GET', url: '/api/writer/capabilities' })
+    const headers = { 'x-csrf-token': capabilities.json().csrf_token as string }
+    const activeDelete = await app.inject({ method: 'POST', url: '/api/writer/projects/trash', headers, payload: { project_root: currentRoot } })
+    assert.equal(activeDelete.statusCode, 409)
+
+    const moved = await app.inject({ method: 'POST', url: '/api/writer/projects/trash', headers, payload: { project_root: targetRoot } })
+    assert.equal(moved.statusCode, 200)
+    assert.equal(moved.json().backed_up, true)
+    assert.equal(existsSync(targetRoot), false)
+    const trashId = moved.json().id as string
+
+    const restored = await app.inject({ method: 'POST', url: `/api/writer/projects/trash/${trashId}/restore`, headers, payload: {} })
+    assert.equal(restored.statusCode, 200)
+    assert.equal(existsSync(join(targetRoot, '正文.md')), true)
+
+    const movedAgain = await app.inject({ method: 'POST', url: '/api/writer/projects/trash', headers, payload: { project_root: targetRoot } })
+    const secondId = movedAgain.json().id as string
+    const rejected = await app.inject({ method: 'POST', url: `/api/writer/projects/trash/${secondId}/purge`, headers, payload: { confirmation: 'wrong' } })
+    assert.equal(rejected.statusCode, 400)
+    const purged = await app.inject({ method: 'POST', url: `/api/writer/projects/trash/${secondId}/purge`, headers, payload: { confirmation: 'Target' } })
+    assert.equal(purged.statusCode, 200)
+    assert.equal(purged.json().permanently_deleted, true)
+  } finally { await app.close() }
+})
+
+test('stops chapter generation and requests outline discussion when the chapter outline is missing', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'webnovel-outline-gate-'))
+  await mkdir(join(projectRoot, '.webnovel'), { recursive: true })
+  await writeFile(join(projectRoot, '.webnovel', 'state.json'), JSON.stringify({ project_info: { title: 'Outline gate' }, progress: {} }))
+  const app = await createApp({ projectRoot, staticDir: join(projectRoot, 'missing'), writer: true, agentBackend: new FakeAgentBackend(), secretStore: new MemorySecretStore() })
+  try {
+    const capabilities = await app.inject({ method: 'GET', url: '/api/writer/capabilities' })
+    const started = await app.inject({
+      method: 'POST', url: '/api/writer/workflows', headers: { 'x-csrf-token': capabilities.json().csrf_token },
+      payload: { type: 'write', execution_mode: 'agent', chapter: 1, instruction: '生成第1章正文' },
+    })
+    let workflow = started.json()
+    for (let attempt = 0; attempt < 20 && ['queued', 'running'].includes(workflow.status); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      workflow = (await app.inject({ method: 'GET', url: `/api/writer/workflows/${started.json().id}` })).json()
+    }
+    assert.equal(workflow.status, 'completed')
+    assert.equal(workflow.stage, 'chapter_outline_required')
+    assert.equal(workflow.progress, 100)
+    assert.equal(workflow.result.generation_stopped, true)
+    assert.equal(workflow.result.required_outline_path, '大纲/细纲_第001章.md')
+    const untouchedDraft = (await app.inject({ method: 'GET', url: '/api/writer/drafts/1' })).json()
+    assert.equal(untouchedDraft.content, '')
+    assert.equal(untouchedDraft.revision, 0)
+    assert.equal(untouchedDraft.has_outline, false)
+    await mkdir(join(projectRoot, '大纲'), { recursive: true })
+    await writeFile(join(projectRoot, '大纲', '细纲_第001章.md'), '# 第1章细纲\n\n- 本章目标：推进核心冲突')
+    const outlinedDraft = (await app.inject({ method: 'GET', url: '/api/writer/drafts/1' })).json()
+    assert.equal(outlinedDraft.has_outline, true)
+
+    await app.inject({ method: 'PUT', url: '/api/writer/drafts/1', headers: { 'x-csrf-token': capabilities.json().csrf_token }, payload: { content: '第一章正文', base_revision: 0 } })
+    await writeFile(join(projectRoot, '大纲', '细纲_第003章.md'), '# 第3章细纲\n\n- 本章目标：不应跳章生成')
+    const skipped = await app.inject({
+      method: 'POST', url: '/api/writer/workflows', headers: { 'x-csrf-token': capabilities.json().csrf_token },
+      payload: { type: 'write', execution_mode: 'agent', chapter: 3, instruction: '跳过第2章直接生成第3章' },
+    })
+    let skippedWorkflow = skipped.json()
+    for (let attempt = 0; attempt < 20 && ['queued', 'running'].includes(skippedWorkflow.status); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      skippedWorkflow = (await app.inject({ method: 'GET', url: `/api/writer/workflows/${skipped.json().id}` })).json()
+    }
+    assert.equal(skippedWorkflow.stage, 'chapter_sequence_required')
+    assert.equal(skippedWorkflow.result.latest_written_chapter, 1)
+    assert.equal(skippedWorkflow.result.required_chapter, 2)
+    assert.match(skippedWorkflow.result.reason, /不能跳到第 3 章/)
+    const skippedDraft = (await app.inject({ method: 'GET', url: '/api/writer/drafts/3' })).json()
+    assert.equal(skippedDraft.revision, 0)
+    assert.equal(skippedDraft.next_writable_chapter, 2)
+  } finally { await app.close() }
+})
+
+test('backs up and deletes chapter content after direct author confirmation', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'webnovel-chapter-delete-'))
+  await mkdir(join(projectRoot, '.webnovel'), { recursive: true })
+  await writeFile(join(projectRoot, '.webnovel', 'state.json'), JSON.stringify({ project_info: { title: 'Delete review' }, progress: {} }))
+  const app = await createApp({ projectRoot, staticDir: join(projectRoot, 'missing'), writer: true, agentBackend: new FakeAgentBackend(), secretStore: new MemorySecretStore() })
+  try {
+    const capabilities = await app.inject({ method: 'GET', url: '/api/writer/capabilities' })
+    const headers = { 'x-csrf-token': capabilities.json().csrf_token as string }
+    await app.inject({ method: 'PUT', url: '/api/writer/drafts/4', headers, payload: { content: '待删除的第四章测试正文', base_revision: 0 } })
+    const deleted = await app.inject({ method: 'DELETE', url: '/api/writer/drafts/4', headers })
+    assert.equal(deleted.statusCode, 200)
+    assert.equal(existsSync(join(projectRoot, deleted.json().backup_path, 'chapter-backup.json')), true)
+    assert.equal((await app.inject({ method: 'GET', url: '/api/writer/drafts/4' })).json().content, '')
+  } finally { await app.close() }
 })
 
 test('lists every manuscript chapter and opens published text as an editable draft', async () => {
@@ -58,6 +258,7 @@ test('lists every manuscript chapter and opens published text as an editable dra
     assert.equal(chapters.statusCode, 200)
     assert.equal(chapters.json()[0].chapter, 3)
     assert.equal(chapters.json()[0].has_draft, undefined)
+    assert.equal(chapters.json()[0].has_unfinalized_draft, false)
 
     const published = await app.inject({ method: 'GET', url: '/api/writer/drafts/3' })
     assert.equal(published.statusCode, 200)
@@ -70,6 +271,11 @@ test('lists every manuscript chapter and opens published text as an editable dra
     assert.equal(saved.json().revision, 1)
     const refreshed = await app.inject({ method: 'GET', url: '/api/writer/chapters' })
     assert.equal(refreshed.json()[0].has_draft, true)
+    assert.equal(refreshed.json()[0].has_manuscript, true)
+    assert.equal(refreshed.json()[0].has_unfinalized_draft, true)
+    const unreviewedPreview = await app.inject({ method: 'GET', url: '/api/writer/drafts/3/finalize-preview' })
+    assert.equal(unreviewedPreview.statusCode, 200)
+    assert.equal(unreviewedPreview.json().review_current, false)
 
     const projectFile = await app.inject({ method: 'GET', url: '/api/files/read?path=%E6%AD%A3%E6%96%87%2F%E7%AC%AC0003%E7%AB%A0-%E6%97%A7%E6%AD%A3%E6%96%87.md' })
     assert.equal(projectFile.statusCode, 200)
@@ -112,6 +318,9 @@ test('stores DeepSeek key outside SQLite, updates agent auth and tests configure
   const dataDir = join(projectRoot, '.webnovel')
   await mkdir(dataDir)
   await mkdir(join(projectRoot, '.story-system'))
+  await mkdir(join(projectRoot, '大纲'))
+  await writeFile(join(projectRoot, '大纲', '细纲_第001章.md'), '# 第1章细纲\n推进测试剧情。')
+  await writeFile(join(projectRoot, '大纲', '细纲_第002章.md'), '# 第2章细纲\n由 Pi Agent 推进测试剧情。')
   await writeFile(join(dataDir, 'state.json'), JSON.stringify({ title: 'DeepSeek test' }))
   const secrets = new MemorySecretStore()
   const backend = new FakeAgentBackend()
@@ -255,7 +464,8 @@ test('stores DeepSeek key outside SQLite, updates agent auth and tests configure
       await new Promise(resolve => setTimeout(resolve, 10))
       draftWorkflow = (await app.inject({ method: 'GET', url: `/api/writer/workflows/${createdDraft.json().id}` })).json()
     }
-    assert.equal(draftWorkflow.status, 'awaiting_user')
+    assert.equal(draftWorkflow.status, 'completed')
+    assert.equal(draftWorkflow.progress, 100)
     const generatedDraft = await app.inject({ method: 'GET', url: '/api/writer/drafts/1' })
     assert.equal(generatedDraft.json().content, '测试回复')
     assert.equal(generatedDraft.json().revision, 1)
@@ -277,8 +487,10 @@ test('stores DeepSeek key outside SQLite, updates agent auth and tests configure
       discussionSessionIds.push(record.result.agent_session_id)
     }
     assert.equal(discussionSessionIds[0], discussionSessionIds[1])
-    const chapterDiscussionSessions = (await app.inject({ method: 'GET', url: '/api/agent/sessions' })).json().filter((item: { title: string }) => item.title === '正文讨论·第3章')
-    assert.equal(chapterDiscussionSessions.length, 1)
+    const unifiedSessions = (await app.inject({ method: 'GET', url: '/api/agent/sessions' })).json()
+    assert.equal(unifiedSessions.length, 1)
+    assert.equal(unifiedSessions[0].title, '创作主会话')
+    assert.equal(unifiedSessions[0].id, discussionSessionIds[0])
 
     const agentWritten = await app.inject({
       method: 'POST', url: '/api/writer/workflows', headers: { 'x-csrf-token': csrf },
@@ -289,7 +501,8 @@ test('stores DeepSeek key outside SQLite, updates agent auth and tests configure
       await new Promise(resolve => setTimeout(resolve, 10))
       agentWriteWorkflow = (await app.inject({ method: 'GET', url: `/api/writer/workflows/${agentWritten.json().id}` })).json()
     }
-    assert.equal(agentWriteWorkflow.status, 'awaiting_user')
+    assert.equal(agentWriteWorkflow.status, 'completed')
+    assert.equal(agentWriteWorkflow.progress, 100)
     assert.equal(agentWriteWorkflow.result.execution_mode, 'pi-agent')
     assert.equal(typeof agentWriteWorkflow.result.agent_session_id, 'string')
     assert.match((await app.inject({ method: 'GET', url: '/api/writer/drafts/2' })).json().content, /Pi Agent 生成/)
@@ -369,6 +582,24 @@ test('stores DeepSeek key outside SQLite, updates agent auth and tests configure
     assert.equal(existsSync(join(projectRoot, '未来旧录音', '.webnovel', 'state.json')), true)
     assert.equal(existsSync(join(projectRoot, '未来旧录音', '.story-system', 'MASTER_SETTING.json')), true)
 
+    const waitingPlanStarted = await app.inject({
+      method: 'POST', url: '/api/writer/workflows', headers: { 'x-csrf-token': csrf },
+      payload: { type: 'plan', execution_mode: 'agent', volume: 2, instruction: '生成第二卷大纲', payload: { start_chapter: 23, end_chapter: 30 } },
+    })
+    let waitingPlan = waitingPlanStarted.json()
+    for (let attempt = 0; attempt < 30 && ['queued', 'running'].includes(waitingPlan.status); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      waitingPlan = (await app.inject({ method: 'GET', url: `/api/writer/workflows/${waitingPlanStarted.json().id}` })).json()
+    }
+    assert.equal(waitingPlan.status, 'completed')
+    assert.equal((await app.inject({ method: 'GET', url: '/api/agent/approvals?status=pending' })).json().length, 0)
+    const deletedWaitingPlan = await app.inject({ method: 'DELETE', url: `/api/writer/workflows/${waitingPlan.id}`, headers: { 'x-csrf-token': csrf } })
+    assert.equal(deletedWaitingPlan.statusCode, 200)
+    assert.equal((await app.inject({ method: 'GET', url: `/api/writer/workflows/${waitingPlan.id}` })).statusCode, 404)
+    assert.equal((await app.inject({ method: 'GET', url: '/api/agent/approvals?status=pending' })).json().length, 0)
+    const deleteCompleted = await app.inject({ method: 'DELETE', url: `/api/writer/workflows/${initialized.json().id}`, headers: { 'x-csrf-token': csrf } })
+    assert.equal(deleteCompleted.statusCode, 200)
+
     const uploadId = '12345678-1234-4234-9234-123456789abc'
     const importedText = '书名：旧山门\n\n第一章 逆响\n山门钟声在午夜逆向响起，顾川发现师父失踪。\n\n第二章 残卷\n顾川打开照影卷，看见师父留下的警告。'
     const rejectedDirectoryText = await app.inject({
@@ -409,6 +640,49 @@ test('stores DeepSeek key outside SQLite, updates agent auth and tests configure
     const importedDatabase = new DatabaseSync(join(importedRoot, '.webnovel', 'index.db'), { readOnly: true })
     assert.equal((importedDatabase.prepare('SELECT COUNT(*) AS count FROM chapters').get() as { count: number }).count, 2)
     importedDatabase.close()
+
+    const projectUploadId = '32345678-1234-4234-9234-123456789abc'
+    const projectFiles = [
+      { name: 'outline.md', relativePath: 'legacy-browser/大纲/outline.md', content: '# Outline\nMinimal project outline.' },
+      { name: 'chapter-001.md', relativePath: 'legacy-browser/正文/chapter-001.md', content: '# Chapter 1\nLegacy manuscript body.' },
+    ]
+    for (let index = 0; index < projectFiles.length; index += 1) {
+      const file = projectFiles[index]!
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/writer/imports/files?upload_id=${projectUploadId}&index=${index}&total=${projectFiles.length}&name=${file.name}&relative_path=${encodeURIComponent(file.relativePath)}&import_mode=project-directory`,
+        headers: { 'x-csrf-token': csrf, 'content-type': 'application/octet-stream' },
+        payload: Buffer.from(file.content, 'utf8'),
+      })
+      assert.equal(response.statusCode, 200)
+    }
+    const projectInspectionStarted = await app.inject({
+      method: 'POST', url: '/api/writer/projects/import-directory', headers: { 'x-csrf-token': csrf },
+      payload: { upload_id: projectUploadId, workspace_root: projectRoot, ignored_file_count: 1, system_markers: [] },
+    })
+    assert.equal(projectInspectionStarted.statusCode, 200)
+    let projectInspection = projectInspectionStarted.json()
+    for (let attempt = 0; attempt < 40 && ['queued', 'running'].includes(projectInspection.status); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      projectInspection = (await app.inject({ method: 'GET', url: `/api/writer/workflows/${projectInspectionStarted.json().id}` })).json()
+    }
+    assert.equal(projectInspection.status, 'awaiting_user')
+    assert.equal(projectInspection.result.analysis.classification, 'legacy_project')
+    assert.equal(projectInspection.result.analysis.needs_initialization, true)
+    assert.equal(projectInspection.result.analysis.source, 'agent_format_corrected')
+    assert.equal(existsSync(join(dataDir, 'imports', projectUploadId, 'project', '正文', 'chapter-001.md')), true)
+    assert.equal(existsSync(join(projectRoot, 'legacy-browser')), false)
+    const confirmedProjectImport = await app.inject({
+      method: 'POST', url: `/api/writer/workflows/${projectInspection.id}/actions`, headers: { 'x-csrf-token': csrf },
+      payload: { action: 'confirm', payload: { initialize: true } },
+    })
+    assert.equal(confirmedProjectImport.statusCode, 200)
+    assert.equal(confirmedProjectImport.json().status, 'completed')
+    assert.equal(existsSync(join(projectRoot, 'legacy-browser', '.webnovel', 'state.json')), true)
+    assert.equal(existsSync(join(projectRoot, 'legacy-browser', '大纲', 'outline.md')), true)
+    const listedProjects = await app.inject({ method: 'GET', url: '/api/writer/projects' })
+    assert.equal(listedProjects.statusCode, 200)
+    assert.equal(listedProjects.json().some((item: { project_root: string; active: boolean }) => item.project_root === join(projectRoot, 'legacy-browser') && item.active === false), true)
 
     const inspectedProject = await app.inject({
       method: 'POST', url: '/api/writer/projects/inspect', headers: { 'x-csrf-token': csrf }, payload: { project_root: projectRoot },

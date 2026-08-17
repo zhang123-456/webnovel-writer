@@ -26,6 +26,7 @@ export interface StoredAgentSession {
   created_at: string
   updated_at: string
   rag_enabled: number
+  auto_approve?: number
 }
 
 export interface StoredApproval {
@@ -87,6 +88,7 @@ export class WriterStore {
     `)
     const sessionColumns = new Set((this.db.prepare('PRAGMA table_info(agent_sessions)').all() as Array<{ name: string }>).map(column => column.name))
     if (!sessionColumns.has('rag_enabled')) this.db.exec('ALTER TABLE agent_sessions ADD COLUMN rag_enabled INTEGER NOT NULL DEFAULT 0')
+    if (!sessionColumns.has('auto_approve')) this.db.exec('ALTER TABLE agent_sessions ADD COLUMN auto_approve INTEGER NOT NULL DEFAULT 0')
   }
 
   settings(): Record<string, unknown> {
@@ -138,6 +140,21 @@ export class WriterStore {
     return this.draft(projectRoot, chapter)
   }
 
+  syncFinalizedDraftContent(projectRoot: string, chapter: number, content: string): Draft {
+    const current = this.draft(projectRoot, chapter)
+    if (!current.revision) return current
+    const sha = createHash('sha256').update(content).digest('hex')
+    const reviewedSha = current.reviewed_sha256 === current.sha256 ? sha : current.reviewed_sha256
+    this.db.prepare('UPDATE drafts SET content=?,sha256=?,reviewed_sha256=?,updated_at=? WHERE project_root=? AND chapter=?')
+      .run(content, sha, reviewedSha, new Date().toISOString(), projectRoot, chapter)
+    return this.draft(projectRoot, chapter)
+  }
+
+  deleteDraft(projectRoot: string, chapter: number): boolean {
+    const result = this.db.prepare('DELETE FROM drafts WHERE project_root=? AND chapter=?').run(projectRoot, chapter)
+    return Number(result.changes) > 0
+  }
+
   saveReview(projectRoot: string, chapter: number, review: Record<string, unknown>, expectedRevision: number): Draft {
     const current = this.draft(projectRoot, chapter)
     if (current.revision !== expectedRevision) throw new Error(`草稿版本冲突：当前 revision=${current.revision}`)
@@ -148,19 +165,23 @@ export class WriterStore {
   }
 
   upsertAgentSession(value: StoredAgentSession): void {
-    this.db.prepare(`INSERT INTO agent_sessions(id,project_root,session_file,mode,status,model_provider,model_id,thinking_level,title,last_error,created_at,updated_at,rag_enabled) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+    this.db.prepare(`INSERT INTO agent_sessions(id,project_root,session_file,mode,status,model_provider,model_id,thinking_level,title,last_error,created_at,updated_at,rag_enabled,auto_approve) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET session_file=excluded.session_file,status=excluded.status,
       model_provider=excluded.model_provider,model_id=excluded.model_id,
       thinking_level=excluded.thinking_level,title=excluded.title,last_error=excluded.last_error,
-      updated_at=excluded.updated_at,rag_enabled=excluded.rag_enabled`).run(
+      updated_at=excluded.updated_at,rag_enabled=excluded.rag_enabled,auto_approve=excluded.auto_approve`).run(
       value.id, value.project_root, value.session_file, value.mode, value.status,
       value.model_provider, value.model_id, value.thinking_level, value.title,
-      value.last_error, value.created_at, value.updated_at, value.rag_enabled || 0,
+      value.last_error, value.created_at, value.updated_at, value.rag_enabled || 0, value.auto_approve || 0,
     )
   }
 
   setAgentSessionRag(id: string, enabled: boolean): void {
     this.db.prepare('UPDATE agent_sessions SET rag_enabled=?,updated_at=? WHERE id=?').run(enabled ? 1 : 0, new Date().toISOString(), id)
+  }
+
+  setAgentSessionAutoApprove(id: string, enabled: boolean): void {
+    this.db.prepare('UPDATE agent_sessions SET auto_approve=?,updated_at=? WHERE id=?').run(enabled ? 1 : 0, new Date().toISOString(), id)
   }
 
   agentSession(id: string): StoredAgentSession | undefined {
@@ -176,7 +197,7 @@ export class WriterStore {
     this.db.prepare('DELETE FROM agent_sessions WHERE id=?').run(id)
   }
 
-  createApproval(sessionId: string, projectRoot: string, operation: string, payload: Record<string, unknown>, ttlMs = 15 * 60_000): StoredApproval {
+  createApproval(sessionId: string, projectRoot: string, operation: string, payload: Record<string, unknown>, ttlMs = 60 * 60_000): StoredApproval {
     const id = randomUUID(), createdAt = new Date(), expiresAt = new Date(createdAt.getTime() + ttlMs)
     const value: StoredApproval = { id, session_id: sessionId, project_root: projectRoot, operation, status: 'pending', payload, result: {}, expires_at: expiresAt.toISOString(), created_at: createdAt.toISOString(), resolved_at: '' }
     this.db.prepare('INSERT INTO agent_approvals VALUES(?,?,?,?,?,?,?,?,?,?)').run(id, sessionId, projectRoot, operation, 'pending', JSON.stringify(payload), '{}', value.expires_at, value.created_at, '')
@@ -191,6 +212,8 @@ export class WriterStore {
   }
 
   approvals(projectRoot: string, status?: string): StoredApproval[] {
+    this.db.prepare("UPDATE agent_approvals SET status='expired',resolved_at=? WHERE project_root=? AND status='pending' AND expires_at<=?")
+      .run(new Date().toISOString(), projectRoot, new Date().toISOString())
     const rows = (status
       ? this.db.prepare('SELECT * FROM agent_approvals WHERE project_root=? AND status=? ORDER BY created_at DESC').all(projectRoot, status)
       : this.db.prepare('SELECT * FROM agent_approvals WHERE project_root=? ORDER BY created_at DESC').all(projectRoot)) as Record<string, unknown>[]
@@ -248,9 +271,21 @@ export class WriterStore {
     return this.workflow(projectRoot, id)!
   }
 
+  deleteWorkflow(projectRoot: string, id: string): boolean {
+    const result = this.db.prepare('DELETE FROM workflows WHERE project_root=? AND id=?').run(projectRoot, id)
+    return Number(result.changes) > 0
+  }
+
   failQueuedWorkflows(projectRoot: string, reason: string): number {
     const result = this.db.prepare("UPDATE workflows SET status='failed',stage='failed',error=?,updated_at=? WHERE project_root=? AND status IN ('queued','running')")
       .run(reason, new Date().toISOString(), projectRoot)
+    return Number(result.changes)
+  }
+
+  settleNonInteractiveAwaitingWorkflows(projectRoot: string): number {
+    const result = this.db.prepare(`UPDATE workflows SET status='completed',progress=100,updated_at=?
+      WHERE project_root=? AND status='awaiting_user' AND stage IN ('edit_draft','re_review_failed','chapter_outline_required')`)
+      .run(new Date().toISOString(), projectRoot)
     return Number(result.changes)
   }
 

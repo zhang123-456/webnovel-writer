@@ -35,7 +35,9 @@ test('character atlas analysis reuses a Pi Agent session and persists validated 
     assert.equal(job.result.agent_session_id, job.agent_session_id)
 
     const sessions = (await app.inject({ method: 'GET', url: '/api/agent/sessions' })).json()
-    assert.equal(sessions.filter((item: { title: string }) => item.title === '角色图鉴').length, 1)
+    assert.equal(sessions.length, 1)
+    assert.equal(sessions[0].title, '创作主会话')
+    assert.equal(sessions[0].id, job.agent_session_id)
     const entities = (await app.inject({ method: 'GET', url: '/api/entities' })).json()
     assert.ok(entities.some((item: { canonical_name: string }) => item.canonical_name === '顾川'))
   } finally {

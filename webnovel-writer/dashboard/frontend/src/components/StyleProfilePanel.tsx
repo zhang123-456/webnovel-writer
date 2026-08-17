@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { fetchWriterStyleProfile, fetchWriterWorkflow, saveWriterStyleProfile, startWriterWorkflow } from '../api.js'
+import { fetchWriterStyleProfile, fetchWriterWorkflow, fetchWriterWorkflows, saveWriterStyleProfile, startWriterWorkflow } from '../api.js'
 
 const EMPTY_PROFILE = {
     name: '默认文风', summary: '', narrative_voice: '', sentence_rhythm: '', dialogue_style: '',
@@ -13,6 +12,8 @@ const FIELDS = {
     dialogue_style: '对话风格', description_style: '描写方式', emotional_tone: '情绪基调', pacing: '剧情推进速度',
     vocabulary: '词汇与措辞偏好', avoid_patterns: '避免的表达模式', custom_rules: '自定义规则',
 }
+
+const STYLE_WORKFLOW_KEY = 'webnovel-writer.workflow.style-profile'
 
 function Field({ label, children }) {
     return <label className="writer-field"><span>{label}</span>{children}</label>
@@ -29,7 +30,36 @@ export default function StyleProfilePanel() {
     const [message, setMessage] = useState('')
     const handled = useRef(new Set<string>())
 
-    useEffect(() => { fetchWriterStyleProfile().then(value => setProfile({ ...EMPTY_PROFILE, ...value })).catch(err => setError(err.message)) }, [])
+    useEffect(() => {
+        let cancelled = false
+        fetchWriterStyleProfile().then(value => { if (!cancelled) setProfile({ ...EMPTY_PROFILE, ...value }) }).catch(err => { if (!cancelled) setError(err.message) })
+        const restore = async () => {
+            const cachedId = sessionStorage.getItem(STYLE_WORKFLOW_KEY) || ''
+            let record: any = null
+            if (cachedId) {
+                try { record = await fetchWriterWorkflow(cachedId) } catch { /* fall through to server history */ }
+            }
+            if (!record) {
+                const records = await fetchWriterWorkflows(100)
+                record = records.find(item => ['style_learn', 'style_discuss'].includes(item.type) && ['queued', 'running', 'awaiting_user'].includes(item.status)) || null
+            }
+            if (cancelled || !record) return
+            setWorkflow(record)
+            if (record.type === 'style_discuss') {
+                const restored: any[] = []
+                if (record.request?.instruction) restored.push({ role: 'user', content: record.request.instruction, id: `${record.id}-question` })
+                if (record.result?.reply) restored.push({ role: 'assistant', content: record.result.reply, id: `${record.id}-reply` })
+                if (restored.length) setHistory(restored)
+                if (record.status === 'completed') handled.current.add(record.id)
+            }
+        }
+        restore().catch(() => {})
+        return () => { cancelled = true }
+    }, [])
+
+    useEffect(() => {
+        if (workflow?.id) sessionStorage.setItem(STYLE_WORKFLOW_KEY, workflow.id)
+    }, [workflow?.id])
 
     useEffect(() => {
         if (!workflow?.id || !['queued', 'running'].includes(workflow.status)) return undefined
@@ -89,7 +119,7 @@ export default function StyleProfilePanel() {
     return <div className="style-profile-page">
         {error && <div className="writer-notice error">{error}</div>}
         {message && <div className="writer-notice success">{message}</div>}
-        {workflow?.result?.agent_session_id && <div className="writer-agent-task-link"><span>本次文风任务由 Pi Agent 执行</span><Link to={`/agent?view=sessions&session=${encodeURIComponent(workflow.result.agent_session_id)}`}>查看完整会话</Link></div>}
+        {workflow?.result?.agent_session_id && <div className="writer-agent-task-link"><span>本次文风任务正在右侧统一 Pi Agent 会话中执行</span></div>}
         <div className="writer-style-layout">
             <div>
                 <section className="writer-panel writer-style-learn">

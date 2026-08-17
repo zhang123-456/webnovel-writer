@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { copyFile, appendFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { copyFile, appendFile, mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import cors from '@fastify/cors'
@@ -10,7 +10,7 @@ import chokidar from 'chokidar'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AgentError } from '../agent/agent-errors.js'
 import { registerAgentRoutes } from '../agent/agent-routes.js'
-import { executeApproval } from '../agent/approval-executor.js'
+import { contextualizeDisambiguationApproval, contextualizeFinalizeApproval, executeApproval, type DisambiguationResolution, type MissedNodeResolution } from '../agent/approval-executor.js'
 import type { AgentBackend } from '../agent/pi-types.js'
 import { PiSdkBackend } from '../agent/pi-sdk-backend.js'
 import { PiSessionService } from '../agent/pi-session-service.js'
@@ -19,12 +19,15 @@ import { useProject } from '../core/project-root.js'
 import { all, one, openReadonly, type Row } from './database.js'
 import { testRagConnection, type RagTestTarget } from './rag-test-client.js'
 import { RagRuntime } from './rag-runtime.js'
-import { inspectExistingProject, repairExistingProject } from './project-integrity-service.js'
-import { ProjectSecretStore, type SecretName, type SecretStore } from './secret-store.js'
-import { WriterStore } from './writer-store.js'
+import { initializeLegacyProject, inspectExistingProject, repairExistingProject } from './project-integrity-service.js'
+import { ProjectSecretStore, RoutedSecretStore, type SecretName, type SecretStore } from './secret-store.js'
+import { RAG_SETTING_KEYS, SharedRagSettingsStore, pickRagSettings } from './shared-rag-settings.js'
+import { WriterStore, type StoredApproval } from './writer-store.js'
 import { WriterWorkflowService } from './writer-workflow-service.js'
 import { EMPTY_STYLE_PROFILE, normalizeStyleProfile } from './style-profile.js'
 import { MemoryRuntime } from './memory-runtime.js'
+import { stageUploadedProject } from './legacy-project-upload-service.js'
+import { listTrashedProjects, purgeTrashedProject, restoreTrashedProject, trashProject } from './project-trash-service.js'
 
 const parsed = (value: unknown, fallback: unknown): unknown => {
   if (typeof value !== 'string') return value ?? fallback
@@ -72,6 +75,8 @@ export interface AppOptions {
   agentBackend?: AgentBackend
   secretStore?: SecretStore
   fetchImpl?: typeof globalThis.fetch
+  switchProject?: (projectRoot: string) => Promise<void>
+  workspaceRoot?: string
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
@@ -79,10 +84,60 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 32 * 1024 * 1024 }, (_request, body, done) => done(null, body))
   const projectRoot = resolve(options.projectRoot)
   const webnovelDir = join(projectRoot, '.webnovel')
+  const workspaceRoot = resolve(options.workspaceRoot || projectRoot)
+  const sharedRagDir = join(workspaceRoot, '.webnovel-shared')
+  const legacyProjectDataDirs = [webnovelDir]
+  if (options.writer !== false && existsSync(workspaceRoot)) {
+    for (const entry of await readdir(workspaceRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+      const candidate = join(workspaceRoot, entry.name, '.webnovel')
+      if (candidate !== webnovelDir && existsSync(candidate)) legacyProjectDataDirs.push(candidate)
+    }
+  }
   const dbPath = join(webnovelDir, 'index.db')
   const csrf = randomBytes(24).toString('base64url')
   const writer = options.writer === false ? undefined : new WriterStore(join(webnovelDir, 'writer.db'))
-  const secretStore = writer ? options.secretStore || new ProjectSecretStore(join(webnovelDir, 'credentials.json')) : undefined
+  let secretStore: SecretStore | undefined
+  if (writer) {
+    if (options.secretStore) secretStore = options.secretStore
+    else {
+      const projectSecrets = new ProjectSecretStore(join(webnovelDir, 'credentials.json'))
+      const sharedRagSecrets = new ProjectSecretStore(join(sharedRagDir, 'rag-credentials.json'))
+      for (const name of ['embedding', 'rerank'] as const) {
+        if (await sharedRagSecrets.get(name)) continue
+        for (const directory of legacyProjectDataDirs) {
+          const legacyValue = await new ProjectSecretStore(join(directory, 'credentials.json')).get(name).catch(() => '')
+          if (!legacyValue) continue
+          await sharedRagSecrets.set(name, legacyValue)
+          break
+        }
+      }
+      secretStore = new RoutedSecretStore(projectSecrets, sharedRagSecrets)
+    }
+  }
+  const sharedRagSettings = writer ? new SharedRagSettingsStore(join(sharedRagDir, 'rag-settings.json')) : undefined
+  if (writer && sharedRagSettings) {
+    const projectSettings = writer.settings()
+    if (!sharedRagSettings.exists()) {
+      let migrationSeed = pickRagSettings(projectSettings)
+      if (!Object.keys(migrationSeed).length) {
+        for (const directory of legacyProjectDataDirs) {
+          const legacyDatabasePath = join(directory, 'writer.db')
+          if (!existsSync(legacyDatabasePath)) continue
+          const legacyDatabase = new DatabaseSync(legacyDatabasePath, { readOnly: true })
+          try {
+            const rows = legacyDatabase.prepare("SELECT key,value FROM settings WHERE key LIKE 'embedding_%' OR key LIKE 'rerank_%'").all() as Array<{key:string; value:string}>
+            const candidate = pickRagSettings(Object.fromEntries(rows.map(row => {
+              try { return [row.key, JSON.parse(row.value)] } catch { return [row.key, row.value] }
+            })))
+            if (Object.keys(candidate).length) { migrationSeed = candidate; break }
+          } finally { legacyDatabase.close() }
+        }
+      }
+      await sharedRagSettings.save(migrationSeed)
+    }
+    writer.deleteSettings([...RAG_SETTING_KEYS])
+  }
   if (writer && secretStore) {
     const legacy = writer.settings()
     const legacyKeys: Array<[string, SecretName]> = [['api_key', 'deepseek'], ['embedding_api_key', 'embedding'], ['rerank_api_key', 'rerank']]
@@ -96,24 +151,20 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   const initialDeepSeekKey = secretStore ? await secretStore.get('deepseek') : ''
   if (initialDeepSeekKey) await agentBackend?.setApiKey?.('deepseek', initialDeepSeekKey)
   const ragRuntime = writer && secretStore ? new RagRuntime(projectRoot, async () => {
-    const stored = writer.settings()
-    return {
-      embedding_provider: stored.embedding_provider || 'modelscope', embedding_base_url: stored.embedding_base_url || 'https://api-inference.modelscope.cn/v1', embedding_model: stored.embedding_model || 'Qwen/Qwen3-Embedding-8B',
-      embedding_auto_enabled: stored.embedding_auto_enabled === undefined ? true : stored.embedding_auto_enabled, embedding_model_priority: stored.embedding_model_priority || [],
-      rerank_provider: stored.rerank_provider || 'jina', rerank_base_url: stored.rerank_base_url || 'https://api.jina.ai/v1', rerank_model: stored.rerank_model || 'jina-reranker-v3',
-      rerank_auto_enabled: stored.rerank_auto_enabled === undefined ? true : stored.rerank_auto_enabled, rerank_model_priority: stored.rerank_model_priority || [], rerank_uses_embedding_key: stored.rerank_uses_embedding_key,
-    }
+    return sharedRagSettings!.get()
   }, name => secretStore.get(name), options.fetchImpl || globalThis.fetch) : undefined
   const memoryRuntime = writer ? new MemoryRuntime(projectRoot) : undefined
   const agent = writer && agentBackend ? new PiSessionService(projectRoot, writer, agentBackend, ragRuntime ? (query, limit, chapter) => ragRuntime.search(query, limit, chapter) : undefined, memoryRuntime ? (chapter, windowSize) => memoryRuntime.loadContext(chapter, windowSize) : undefined) : undefined
   const workflowService = writer && secretStore ? new WriterWorkflowService(projectRoot, writer, secretStore, options.fetchImpl || globalThis.fetch, agent) : undefined
   await app.register(sensible)
   await app.register(cors, { origin: [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/], methods: ['GET', 'POST', 'PUT', 'DELETE'] })
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof AgentError) return reply.code(error.statusCode).send({ error: error.code, detail: error.message })
     const candidate = error && typeof error === 'object' ? error as { statusCode?: unknown; message?: unknown } : {}
     const status = typeof candidate.statusCode === 'number' ? candidate.statusCode : 500
-    return reply.code(status).send({ detail: status >= 500 ? '服务内部错误' : String(candidate.message || '请求失败') })
+    const detail = String(candidate.message || '请求失败')
+    if (status >= 500) request.log.error({ err: error, request_id: request.id }, 'request failed')
+    return reply.code(status).send({ detail: status >= 500 ? `服务内部错误：${detail}` : detail, request_id: request.id })
   })
 
   const state = async (required = false): Promise<Record<string, unknown>> => {
@@ -235,9 +286,11 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   }))
   app.get('/api/story-runtime/health', async () => {
     const payload = await state()
-    const commits = join(webnovelDir, 'commits')
-    const files = existsSync(commits) ? await readdir(commits) : []
-    return { mainline_ready: files.length > 0, latest_commit_status: files.length ? 'committed' : 'missing', fallback_sources: files.length ? [] : ['state'], progress: payload.progress || {} }
+    const commitDirectories = [join(projectRoot, '.story-system', 'commits'), join(webnovelDir, 'commits')]
+    const commitFiles = (await Promise.all(commitDirectories.map(async directory => existsSync(directory)
+      ? (await readdir(directory)).filter(file => file.endsWith('.json'))
+      : []))).flat()
+    return { mainline_ready: commitFiles.length > 0, latest_commit_status: commitFiles.length ? 'committed' : 'missing', fallback_sources: commitFiles.length ? [] : ['state', 'index'], progress: payload.progress || {} }
   })
 
   app.get('/api/entities', request => {
@@ -307,7 +360,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   })
   app.get('/api/contracts/summary', async () => ({ chapter: (await state()).progress && ((await state()).progress as Record<string, unknown>).current_chapter, counts: {}, current_contracts: {} }))
   app.get('/api/env-status', async () => {
-    const settings = writer?.settings() || {}
+    const settings = sharedRagSettings ? await sharedRagSettings.get() : {}
     const embeddingKey = secretStore ? await secretStore.get('embedding') : ''
     const rerankKey = settings.rerank_uses_embedding_key ? embeddingKey : secretStore ? await secretStore.get('rerank') : ''
     const vectorDb = await inspectVectorDb()
@@ -319,7 +372,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   })
   app.get('/api/env-status/probe', async () => {
     const vectorDb = await inspectVectorDb()
-    const settings = writer?.settings() || {}
+    const settings = sharedRagSettings ? await sharedRagSettings.get() : {}
     const embeddingKey = secretStore ? await secretStore.get('embedding') : ''
     const rerankKey = settings.rerank_uses_embedding_key ? embeddingKey : secretStore ? await secretStore.get('rerank') : ''
     const checks = [
@@ -332,8 +385,21 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   app.get('/api/story-events/health', () => ({ ok: true }))
 
   async function tree(directory: string): Promise<unknown[]> {
-    const entries = await readdir(directory, { withFileTypes: true })
-    return Promise.all(entries.filter(item => !item.name.startsWith('.')).map(async item => ({ name: item.name, path: relative(projectRoot, join(directory, item.name)).replaceAll(sep, '/'), type: item.isDirectory() ? 'directory' : 'file', ...(item.isDirectory() ? { children: await tree(join(directory, item.name)) } : {}) })))
+    const chapterNumber = (name: string): number | undefined => {
+      const match = /第\s*0*(\d+)\s*章/i.exec(name) || /chapter[_\s-]*0*(\d+)/i.exec(name) || /^0*(\d+)[_\s-]/.exec(name)
+      return match ? Number(match[1]) : undefined
+    }
+    const entries = (await readdir(directory, { withFileTypes: true }))
+      .filter(item => !item.name.startsWith('.'))
+      .sort((left, right) => {
+        if (left.isDirectory() !== right.isDirectory()) return left.isDirectory() ? -1 : 1
+        const leftChapter = chapterNumber(left.name), rightChapter = chapterNumber(right.name)
+        if (leftChapter !== undefined && rightChapter !== undefined && leftChapter !== rightChapter) return leftChapter - rightChapter
+        if (leftChapter !== undefined && rightChapter === undefined) return -1
+        if (leftChapter === undefined && rightChapter !== undefined) return 1
+        return left.name.localeCompare(right.name, 'zh-CN', { numeric: true, sensitivity: 'base' })
+      })
+    return Promise.all(entries.map(async item => ({ name: item.name, path: relative(projectRoot, join(directory, item.name)).replaceAll(sep, '/'), type: item.isDirectory() ? 'directory' : 'file', ...(item.isDirectory() ? { children: await tree(join(directory, item.name)) } : {}) })))
   }
   app.get('/api/files/tree', async () => ({ items: await tree(projectRoot) }))
   app.get('/api/files/read', async request => {
@@ -521,7 +587,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
             })
           })
           const prompt = `WEBNOVEL_CHARACTER_ATLAS_ANALYSIS\n这是角色图鉴重建任务。根据下列项目文档抽取角色、别名和关系。不要调用任何写入工具，最终只输出严格 JSON：{"entities":[{"id":"稳定的小写英文或拼音ID","type":"角色|势力|地点|物品|招式","canonical_name":"名称","tier":"核心|重要|支线|装饰","desc":"简洁描述","current":{},"aliases":[],"first_appearance":0,"last_appearance":0,"is_protagonist":false}],"relationships":[{"from_entity":"实体ID","to_entity":"实体ID","type":"关系类型","description":"关系说明","chapter":0}]}。必须抽取所有有名称的主要角色；关系两端必须存在于 entities；不要臆造原文不存在的人物。\n\n${parts.join('')}`
-          await agent!.prompt(session.id, prompt)
+          await agent!.promptAndWait(session.id, prompt)
           await terminal
           const finalSession = await agent!.get(session.id)
           const text = lastAgentAssistantText(finalSession.messages)
@@ -583,7 +649,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       return { path: requested, content_hash: createHash('sha256').update(content).digest('hex'), saved: true }
     })
     const writerSettings = async () => {
-      const stored = writer.settings()
+      const stored = { ...writer.settings(), ...(await sharedRagSettings!.get()) }
       const modelPriority = (target: 'embedding' | 'rerank', fallback: string): string[] => {
         const value = stored[`${target}_model_priority`]
         const values = Array.isArray(value) ? value : []
@@ -611,6 +677,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
         api_key_present: Boolean(await secretStore!.get('deepseek')),
         embedding_api_key_present: Boolean(await secretStore!.get('embedding')),
         rerank_api_key_present: Boolean(stored.rerank_uses_embedding_key ? await secretStore!.get('embedding') : await secretStore!.get('rerank')),
+        rag_settings_scope: 'workspace',
+        rag_settings_path: relative(workspaceRoot, sharedRagSettings!.path).replaceAll('\\', '/'),
       }
     }
     app.get('/api/writer/settings', writerSettings)
@@ -631,6 +699,9 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           if (provider) await agentBackend?.setApiKey?.(provider, value)
         }
       }
+      const ragChanges = pickRagSettings(body)
+      for (const key of RAG_SETTING_KEYS) delete body[key]
+      if (Object.keys(ragChanges).length) await sharedRagSettings!.save(ragChanges)
       writer.saveSettings(body)
       return writerSettings()
     })
@@ -715,54 +786,265 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       const chapters = new Map<number, Record<string, unknown>>()
       for (const item of manuscripts) chapters.set(item.chapter, { ...item, word_count: 0, summary: '', source: 'manuscript' })
       for (const item of indexed) chapters.set(Number(item.chapter), { ...chapters.get(Number(item.chapter)), ...item, source: 'manuscript' })
-      for (const item of drafts) chapters.set(item.chapter, { chapter: item.chapter, title: `第${item.chapter}章`, location: '', summary: '', source: 'draft', ...chapters.get(item.chapter), has_draft: true, revision: item.revision, draft_word_count: item.word_count, updated_at: item.updated_at })
+      for (const item of drafts) {
+        const draft = writer.draft(projectRoot, item.chapter)
+        const indexedLocation = String(chapters.get(item.chapter)?.location || '')
+        const scannedLocation = manuscripts.find(entry => entry.chapter === item.chapter)?.location || ''
+        let manuscriptContent = ''
+        for (const location of [...new Set([indexedLocation, scannedLocation].filter(Boolean))]) {
+          const target = resolve(projectRoot, location)
+          if (target !== projectRoot && target.startsWith(`${projectRoot}${sep}`) && existsSync(target)) {
+            manuscriptContent = await readFile(target, 'utf8')
+            break
+          }
+        }
+        const normalizeText = (value: string) => value.replaceAll('\r\n', '\n').trimEnd()
+        const hasUnfinalizedDraft = Boolean(draft.content.trim()) && (!manuscriptContent || normalizeText(draft.content) !== normalizeText(manuscriptContent))
+        chapters.set(item.chapter, {
+          chapter: item.chapter, title: `第${item.chapter}章`, location: '', summary: '', source: 'draft',
+          ...chapters.get(item.chapter),
+          has_draft: true,
+          has_manuscript: Boolean(manuscriptContent),
+          has_unfinalized_draft: hasUnfinalizedDraft,
+          revision: item.revision,
+          draft_word_count: item.word_count,
+          updated_at: item.updated_at,
+        })
+      }
+      for (const item of chapters.values()) {
+        if (item.has_unfinalized_draft === undefined) item.has_unfinalized_draft = false
+        if (item.has_manuscript === undefined) item.has_manuscript = item.source === 'manuscript'
+      }
       return [...chapters.values()].sort((left, right) => Number(left.chapter) - Number(right.chapter))
     })
     app.get('/api/writer/drafts/:chapter', async request => {
       const chapter = Number((request.params as {chapter:string}).chapter)
       const draft = writer.draft(projectRoot, chapter)
-      if (draft.revision || draft.content) return { ...draft, source: 'draft' }
+      const hasOutline = workflowService!.hasChapterOutline(chapter)
+      const latestWrittenChapter = workflowService!.latestWrittenChapter()
+      const sequence = { latest_written_chapter: latestWrittenChapter, next_writable_chapter: latestWrittenChapter + 1 }
+      if (draft.revision || draft.content) return { ...draft, source: 'draft', has_outline: hasOutline, ...sequence }
       const manuscript = await chapterSource(chapter)
-      if (!manuscript) return { ...draft, source: 'empty' }
-      return { ...draft, content: manuscript.content, sha256: createHash('sha256').update(manuscript.content).digest('hex'), source: 'manuscript', location: manuscript.location }
+      if (!manuscript) return { ...draft, source: 'empty', has_outline: hasOutline, ...sequence }
+      return { ...draft, content: manuscript.content, sha256: createHash('sha256').update(manuscript.content).digest('hex'), source: 'manuscript', location: manuscript.location, has_outline: hasOutline, ...sequence }
+    })
+    app.get('/api/writer/drafts/:chapter/finalize-preview', async request => {
+      const chapter = Number((request.params as { chapter: string }).chapter)
+      if (!Number.isInteger(chapter) || chapter < 1) throw app.httpErrors.badRequest('无效的章节号')
+      const draft = writer.draft(projectRoot, chapter)
+      if (!draft.revision || !draft.content) throw app.httpErrors.conflict('当前章节没有可定稿的已保存草稿')
+      const manuscript = await chapterSource(chapter)
+      const beforeContent = manuscript?.content || ''
+      return {
+        chapter,
+        revision: draft.revision,
+        review_current: Boolean(draft.reviewed_sha256 && draft.reviewed_sha256 === draft.sha256),
+        review_blocking_count: draft.reviewed_sha256 === draft.sha256 ? Number(draft.review.blocking_count || 0) : 0,
+        location: manuscript?.location || `正文/第${String(chapter).padStart(3, '0')}章.md`,
+        before: { exists: Boolean(manuscript), content: beforeContent, sha256: manuscript ? createHash('sha256').update(beforeContent).digest('hex') : null },
+        after: { content: draft.content, sha256: draft.sha256 },
+      }
     })
     app.put('/api/writer/drafts/:chapter', request => { if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid'); const body = request.body as {content:string;base_revision:number}; return writer.saveDraft(projectRoot, Number((request.params as {chapter:string}).chapter), body.content, body.base_revision) })
-    app.post('/api/writer/drafts/:chapter/finalize', async request => {
+    app.delete('/api/writer/drafts/:chapter', async request => {
       if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
-      const chapter = Number((request.params as {chapter:string}).chapter), expectedRevision = Number((request.body as {expected_revision?: unknown}).expected_revision)
+      const chapter = Number((request.params as { chapter: string }).chapter)
+      if (!Number.isInteger(chapter) || chapter < 1) throw app.httpErrors.badRequest('无效的章节号')
+      const running = writer.workflows(projectRoot, 200).find(item => {
+        const workflowRequest = item.request as Record<string, unknown> | undefined
+        return Number(workflowRequest?.chapter || 0) === chapter && ['queued', 'running'].includes(String(item.status || ''))
+      })
+      if (running) throw app.httpErrors.conflict(`第 ${chapter} 章仍有 Agent 任务正在处理，请等待任务结束或先中止任务`)
+
+      const draft = writer.draft(projectRoot, chapter)
+      const manuscript = await chapterSource(chapter)
+      if (!draft.revision && !draft.content && !manuscript) throw app.httpErrors.notFound(`第 ${chapter} 章没有可删除的正文`)
+
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const backupDirectory = join(webnovelDir, 'backups', `chapter-delete-${String(chapter).padStart(4, '0')}-${stamp}`)
+      await mkdir(backupDirectory, { recursive: true })
+      let indexedChapter: Record<string, unknown> | undefined
+      if (existsSync(dbPath)) {
+        const database = new DatabaseSync(dbPath)
+        try {
+          indexedChapter = database.prepare('SELECT * FROM chapters WHERE chapter=?').get(chapter) as Record<string, unknown> | undefined
+          await copyFile(dbPath, join(backupDirectory, 'index.db.bak'))
+        } finally { database.close() }
+      }
+      await writeFile(join(backupDirectory, 'chapter-backup.json'), `${JSON.stringify({
+        chapter, project_root: projectRoot, deleted_at: new Date().toISOString(), draft,
+        manuscript_location: manuscript?.location || '', indexed_chapter: indexedChapter || null,
+      }, null, 2)}\n`, 'utf8')
+      if (manuscript) {
+        const sourcePath = resolve(projectRoot, manuscript.location)
+        const backupPath = join(backupDirectory, `manuscript${sourcePath.slice(sourcePath.lastIndexOf('.')) || '.md'}`)
+        await copyFile(sourcePath, backupPath)
+        await unlink(sourcePath)
+      }
+      const draftDeleted = writer.deleteDraft(projectRoot, chapter)
+      if (existsSync(dbPath)) {
+        const database = new DatabaseSync(dbPath)
+        try { database.prepare('DELETE FROM chapters WHERE chapter=?').run(chapter) }
+        finally { database.close() }
+      }
+      const deletion = {
+        deleted: true, chapter, draft_deleted: draftDeleted, manuscript_deleted: Boolean(manuscript),
+        backup_path: relative(projectRoot, backupDirectory).replaceAll('\\', '/'),
+      }
+      return deletion
+    })
+    app.post('/api/writer/drafts/:chapter/finalize', async (request, reply) => {
+      if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
+      const body = (request.body || {}) as { expected_revision?: unknown; expected_manuscript_sha256?: unknown; approval_id?: unknown; missed_node_resolution?: unknown; resolution_reason?: unknown; review_override?: unknown; disambiguation_resolutions?: unknown }
+      const chapter = Number((request.params as {chapter:string}).chapter), expectedRevision = Number(body.expected_revision)
       const draft = writer.draft(projectRoot, chapter)
       if (draft.revision !== expectedRevision) throw app.httpErrors.conflict(`草稿版本冲突：当前 revision=${draft.revision}`)
-      if (draft.reviewed_sha256 !== draft.sha256) throw app.httpErrors.conflict('当前草稿尚未审查或审查已经失效')
+      if (Object.prototype.hasOwnProperty.call(body, 'expected_manuscript_sha256')) {
+        const manuscript = await chapterSource(chapter)
+        const currentSha256 = manuscript ? createHash('sha256').update(manuscript.content).digest('hex') : null
+        const expectedSha256 = body.expected_manuscript_sha256 === null ? null : String(body.expected_manuscript_sha256 || '')
+        if (currentSha256 !== expectedSha256) throw app.httpErrors.conflict('预览后正文已被其他任务修改，请重新打开差异预览')
+      }
       await memoryRuntime!.log('finalize_analysis_started', 'running', chapter, `开始通过 Pi Agent 提取第 ${chapter} 章定稿记忆`)
-      const settings = writer.settings(), preferredProvider = String(settings.agent_model_provider || ''), preferredModel = String(settings.agent_model_id || '')
-      const thinking = THINKING_LEVELS.includes(settings.agent_thinking_level as typeof THINKING_LEVELS[number]) ? settings.agent_thinking_level as typeof THINKING_LEVELS[number] : 'high'
-      const reusable = agent!.list(200).find(item => item.title === `正文创作·第${chapter}章` && item.status !== 'running')
-      const session = reusable ? await agent!.get(reusable.id) : await agent!.create({ mode: 'agent', title: `正文创作·第${chapter}章`, thinkingLevel: thinking, ...(preferredProvider && preferredModel ? { model: { provider: preferredProvider, modelId: preferredModel } } : {}) })
-      let started = false
-      const terminal = new Promise<void>((resolveRun, rejectRun) => {
-        const unsubscribe = agent!.subscribe(session.id, event => {
-          if (event.type === 'run.started') started = true
-          if (started && event.type === 'run.completed') { unsubscribe(); resolveRun() }
-          if (started && event.type === 'run.failed') { unsubscribe(); rejectRun(new Error(String(event.data.error || 'Pi Agent 定稿分析失败'))) }
+      let approval: StoredApproval | undefined
+      if (body.approval_id) {
+        approval = writer.approval(String(body.approval_id))
+        if (!approval || approval.project_root !== projectRoot || approval.operation !== 'draft.finalize' || approval.status !== 'pending' || Number(approval.payload.chapter) !== chapter) {
+          throw new AgentError('agent_approval_used', '原定稿提案不存在、已处理或不属于当前章节，请重新发起定稿', 409)
+        }
+      } else {
+        approval = writer.approvals(projectRoot, 'pending').find(item => item.operation === 'draft.finalize'
+          && Number(item.payload.chapter) === chapter
+          && Number(item.payload.expected_revision) === expectedRevision
+          && (!item.payload.sha256 || item.payload.sha256 === draft.sha256))
+      }
+      if (!approval) {
+        const settings = writer.settings(), preferredProvider = String(settings.agent_model_provider || ''), preferredModel = String(settings.agent_model_id || '')
+        const thinking = THINKING_LEVELS.includes(settings.agent_thinking_level as typeof THINKING_LEVELS[number]) ? settings.agent_thinking_level as typeof THINKING_LEVELS[number] : 'high'
+        const reusable = agent!.list(200).find(item => item.title === `正文创作·第${chapter}章` && item.status !== 'running')
+        const session = reusable ? await agent!.get(reusable.id) : await agent!.create({ mode: 'agent', title: `正文创作·第${chapter}章`, thinkingLevel: thinking, ...(preferredProvider && preferredModel ? { model: { provider: preferredProvider, modelId: preferredModel } } : {}) })
+        let started = false
+        const terminal = new Promise<void>((resolveRun, rejectRun) => {
+          const unsubscribe = agent!.subscribe(session.id, event => {
+            if (event.type === 'run.started') started = true
+            if (started && event.type === 'run.completed') { unsubscribe(); resolveRun() }
+            if (started && event.type === 'run.failed') { unsubscribe(); rejectRun(new Error(String(event.data.error || 'Pi Agent 定稿分析失败'))) }
+          })
         })
-      })
-      await agent!.prompt(session.id, `这是第${chapter}章定稿前记忆提取任务。必须先调用 story_context 读取正文、最近章节记忆和角色关系，再调用 story_search 检索本章涉及的人物、冲突与伏笔。随后分析本章并调用 story_propose_commit，chapter=${chapter}，expected_revision=${expectedRevision}。artifacts 必须完整提供 planned_nodes、covered_nodes、missed_nodes、extra_nodes、pending_disambiguation、accepted_events、state_deltas、entity_deltas、entities_appeared、scenes、chapter_meta、dominant_strand、summary_text；用 open_loop_created/open_loop_closed 表示伏笔变化；chapter_meta 提供 hook_type、hook_strength（weak|medium|strong）、coolpoint_patterns、micropayoffs、hard_violations、soft_suggestions、is_transition、override_count、debt_balance。不要直接修改正文。`)
-      await terminal
-      const approval = writer.approvals(projectRoot, 'pending').find(item => item.session_id === session.id && item.operation === 'draft.finalize' && Number(item.payload.chapter) === chapter)
-      if (!approval) throw app.httpErrors.badGateway('Pi Agent 未生成定稿提案，请进入本章 Agent 会话查看原因')
-      await memoryRuntime!.log('finalize_analysis_completed', 'success', chapter, `定稿记忆提取完成，准备执行统一投影`, { agent_session_id: session.id, approval_id: approval.id })
-      const result = await executeApproval(approval, writer, {
+        await agent!.promptAndWait(session.id, `这是第${chapter}章定稿前记忆提取任务。深度审查是推荐步骤而非定稿前置条件；当前审查状态=${draft.reviewed_sha256 === draft.sha256 ? '有效' : '未审查或已过期'}。必须先调用 story_context 读取正文、最近章节记忆和角色关系，再调用 story_search 检索本章涉及的人物、冲突与伏笔。随后分析本章并调用 story_propose_commit，chapter=${chapter}，expected_revision=${expectedRevision}。artifacts 必须完整提供 planned_nodes、covered_nodes、missed_nodes、extra_nodes、pending_disambiguation、accepted_events、state_deltas、entity_deltas、entities_appeared、scenes、chapter_meta、dominant_strand、summary_text；用 open_loop_created/open_loop_closed 表示伏笔变化；chapter_meta 提供 hook_type、hook_strength（weak|medium|strong）、coolpoint_patterns、micropayoffs、hard_violations、soft_suggestions、is_transition、override_count、debt_balance。若存在 missed_nodes，chapter_meta 还必须提供 missed_node_recommendation={"action":"revise_current|accept_deviation|defer_next_chapter","reason":"推荐理由"}。若存在实体歧义，pending_disambiguation 的每一项必须提供 {"mention":"原文称呼","entity_type":"人物|组织|地点|物品|其他","context":"出现位置及上下文摘要","reason":"为什么无法唯一识别","candidates":[{"id":"已有实体ID","name":"实体名","type":"类型","evidence":"支持关联的依据"}],"recommendation":{"action":"link_existing|create_new|ignore","candidate_id":"推荐候选ID或空","reason":"Agent推荐理由"}}；不得只返回实体名称或空泛说明。所有剧情与实体决定都由作者最终选择。不要直接修改正文。`, { approvalPassthrough: true })
+        await terminal
+        approval = writer.approvals(projectRoot).find(item => item.session_id === session.id && item.operation === 'draft.finalize' && Number(item.payload.chapter) === chapter && Number(item.payload.expected_revision) === expectedRevision)
+        if (!approval) throw app.httpErrors.badGateway('Pi Agent 未生成定稿提案，请进入本章 Agent 会话查看原因')
+      }
+      if (approval.status === 'approved') return { ...approval.result, agent_session_id: approval.session_id }
+      if (approval.status === 'rejected') throw new AgentError('agent_approval_used', '本次定稿审批已被拒绝', 409)
+      const artifacts = approval.payload.artifacts && typeof approval.payload.artifacts === 'object' ? approval.payload.artifacts as Record<string, unknown> : {}
+      const missedNodes = Array.isArray(artifacts.missed_nodes) ? artifacts.missed_nodes : []
+      const chapterMeta = artifacts.chapter_meta && typeof artifacts.chapter_meta === 'object' && !Array.isArray(artifacts.chapter_meta) ? artifacts.chapter_meta as Record<string, unknown> : {}
+      const agentRecommendation = chapterMeta.missed_node_recommendation && typeof chapterMeta.missed_node_recommendation === 'object'
+        ? chapterMeta.missed_node_recommendation as Record<string, unknown>
+        : {}
+      const allowedResolutions = new Set<MissedNodeResolution>(['accept_deviation', 'defer_next_chapter'])
+      const selectedResolution = String(body.missed_node_resolution || '') as MissedNodeResolution
+      if (missedNodes.length && !allowedResolutions.has(selectedResolution)) {
+        const fallbackAction = Array.isArray(artifacts.extra_nodes) && artifacts.extra_nodes.length ? 'accept_deviation' : 'revise_current'
+        const recommendedAction = ['revise_current', 'accept_deviation', 'defer_next_chapter'].includes(String(agentRecommendation.action)) ? String(agentRecommendation.action) : fallbackAction
+        return reply.code(409).send({
+          error: 'finalize_unfulfilled_nodes',
+          detail: `第 ${chapter} 章存在 ${missedNodes.length} 个未履约节点，请选择处理方式`,
+          reason: 'Pi Agent 对照当前章纲后发现正文没有覆盖以下计划节点。审查可以通过，但定稿前仍需要作者明确决定是补写、接受偏离还是延后补位。',
+          chapter,
+          approval_id: approval.id,
+          agent_session_id: approval.session_id,
+          expected_revision: expectedRevision,
+          expected_manuscript_sha256: Object.prototype.hasOwnProperty.call(body, 'expected_manuscript_sha256') ? body.expected_manuscript_sha256 : null,
+          missed_nodes: missedNodes,
+          extra_nodes: Array.isArray(artifacts.extra_nodes) ? artifacts.extra_nodes : [],
+          ai_recommendation: { action: recommendedAction, reason: String(agentRecommendation.reason || (fallbackAction === 'accept_deviation' ? '正文已有更强的替代节点，可登记为合理偏离后定稿。' : '正文没有明确替代节点，建议先补写本章。')) },
+          choices: [
+            { action: 'revise_current', label: '让 Agent 补写本章', effect: '打开原会话并预填未履约节点，不会自动发送或定稿' },
+            { action: 'accept_deviation', label: '接受合理偏离并定稿', effect: '记录作者接受偏离，保留原节点与替代节点审计记录后继续定稿' },
+            { action: 'defer_next_chapter', label: '延后到下一章补位并定稿', effect: '记录下一章补位决定后继续定稿' },
+          ],
+          disambiguation_resolutions: Array.isArray(body.disambiguation_resolutions) ? body.disambiguation_resolutions : [],
+        })
+      }
+      const pendingDisambiguation = Array.isArray(artifacts.pending_disambiguation) ? artifacts.pending_disambiguation : []
+      const submittedDisambiguation = Array.isArray(body.disambiguation_resolutions) ? body.disambiguation_resolutions as Array<Record<string, unknown>> : []
+      const allowedDisambiguationActions = new Set(['link_existing', 'create_new', 'ignore', 'custom'])
+      const validDisambiguation = pendingDisambiguation.length > 0
+        && submittedDisambiguation.length === pendingDisambiguation.length
+        && submittedDisambiguation.every((item, index) => Number(item.index) === index && allowedDisambiguationActions.has(String(item.action)) && (String(item.action) !== 'custom' || Boolean(String(item.reason || '').trim())))
+      if (pendingDisambiguation.length && !validDisambiguation) {
+        const ambiguities = pendingDisambiguation.map((raw, index) => {
+          const item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : { mention: String(raw) }
+          const candidateSource = Array.isArray(item.candidates) ? item.candidates : Array.isArray(item.options) ? item.options : []
+          const candidates = candidateSource.map((rawCandidate, candidateIndex) => {
+            const candidate = rawCandidate && typeof rawCandidate === 'object' && !Array.isArray(rawCandidate) ? rawCandidate as Record<string, unknown> : { name: String(rawCandidate) }
+            return {
+              id: String(candidate.id || candidate.entity_id || `candidate-${candidateIndex + 1}`),
+              name: String(candidate.name || candidate.entity_name || candidate.label || `候选实体 ${candidateIndex + 1}`),
+              type: String(candidate.type || candidate.entity_type || item.entity_type || '未标注'),
+              evidence: String(candidate.evidence || candidate.reason || 'Agent 未提供候选依据'),
+            }
+          })
+          const recommendationSource = item.recommendation && typeof item.recommendation === 'object' && !Array.isArray(item.recommendation) ? item.recommendation as Record<string, unknown> : {}
+          const recommendedAction = allowedDisambiguationActions.has(String(recommendationSource.action)) ? String(recommendationSource.action) : candidates.length ? 'link_existing' : 'create_new'
+          const recommendedCandidateId = String(recommendationSource.candidate_id || candidates[0]?.id || '')
+          const choices = [
+            ...candidates.map(candidate => ({ value: `link_existing:${candidate.id}`, action: 'link_existing', candidate_id: candidate.id, candidate_name: candidate.name, label: `关联已有实体：${candidate.name}`, reason: candidate.evidence })),
+            { value: 'create_new:', action: 'create_new', candidate_id: '', candidate_name: String(item.mention || item.name || '新实体'), label: '创建为新实体', reason: '正文中的称呼确实代表一个尚未进入实体库的新对象时选择。' },
+            { value: 'ignore:', action: 'ignore', candidate_id: '', candidate_name: '', label: '本次忽略', reason: '该称呼不需要进入人物关系或记忆数据库时选择。' },
+            { value: 'custom:', action: 'custom', candidate_id: '', candidate_name: '', label: '其他（自定义说明）', reason: '以上选项都不准确时，填写你的判断；该说明会写入章节记忆和审计记录。' },
+          ]
+          const recommendedValue = recommendedAction === 'link_existing' ? `link_existing:${recommendedCandidateId}` : `${recommendedAction}:`
+          return {
+            index,
+            mention: String(item.mention || item.name || item.text || `未命名歧义 ${index + 1}`),
+            entity_type: String(item.entity_type || item.type || '未标注'),
+            context: String(item.context || item.location || item.evidence || 'Agent 未提供原文位置'),
+            reason: String(item.reason || item.ambiguity_reason || '该称呼与现有实体无法唯一匹配，直接写入可能污染人物关系和章节记忆。'),
+            choices,
+            recommendation: {
+              value: choices.some(choice => choice.value === recommendedValue) ? recommendedValue : choices[0]?.value,
+              reason: String(recommendationSource.reason || (candidates.length ? `现有实体“${candidates[0]?.name}”与该称呼最接近，但仍需作者确认。` : '没有可靠的已有实体候选，建议创建新实体。')),
+            },
+          }
+        })
+        return reply.code(409).send({
+          error: 'finalize_disambiguation_required',
+          detail: `第 ${chapter} 章存在 ${ambiguities.length} 个待消歧实体，请确认后再定稿`,
+          reason: 'Pi Agent 无法把正文称呼唯一对应到实体库。若直接提交，人物状态、关系、事件或伏笔可能写到错误对象，因此需要作者逐项确认。',
+          chapter, approval_id: approval.id, agent_session_id: approval.session_id,
+          expected_revision: expectedRevision,
+          expected_manuscript_sha256: Object.prototype.hasOwnProperty.call(body, 'expected_manuscript_sha256') ? body.expected_manuscript_sha256 : null,
+          ambiguities,
+          missed_node_resolution: selectedResolution || '',
+          resolution_reason: String(body.resolution_reason || ''),
+        })
+      }
+      let executableApproval = missedNodes.length
+        ? contextualizeFinalizeApproval(approval, selectedResolution, String(body.resolution_reason || agentRecommendation.reason || '作者已在定稿异常选择界面确认'))
+        : approval
+      if (pendingDisambiguation.length) executableApproval = contextualizeDisambiguationApproval(executableApproval, submittedDisambiguation as DisambiguationResolution[])
+      await memoryRuntime!.log('finalize_analysis_completed', 'success', chapter, `定稿记忆提取完成，准备执行统一投影`, { agent_session_id: approval.session_id, approval_id: approval.id })
+      const result = await executeApproval(executableApproval, writer, {
         memoryLog: (targetChapter, phase, status, detail, extra) => memoryRuntime!.log(phase, status, targetChapter, detail, extra),
         vectorProject: (path, targetChapter) => ragRuntime!.indexFile(path, targetChapter),
       })
-      writer.resolveApproval(approval.id, 'approved', result)
-      return { ...result, agent_session_id: session.id }
+      const resolvedApproval = writer.resolveApproval(approval.id, 'approved', result)
+      agent!.completeApproval(resolvedApproval)
+      return { ...result, agent_session_id: approval.session_id }
     })
     app.get('/api/writer/workflows', request => writer.workflows(projectRoot, bounded((request.query as Record<string, unknown>).limit, 20, 100)))
     app.get('/api/writer/workflows/:id', request => {
       const workflow = writer.workflow(projectRoot, (request.params as {id:string}).id)
       if (!workflow) throw app.httpErrors.notFound('工作流记录不存在')
       return workflow
+    })
+    app.delete('/api/writer/workflows/:id', request => {
+      if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
+      return workflowService!.deleteAwaiting((request.params as { id: string }).id)
     })
     app.post('/api/writer/workflows', request => { if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid'); return workflowService!.start(request.body as Record<string, unknown>) })
     app.post('/api/writer/imports/files', async request => {
@@ -773,7 +1055,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw app.httpErrors.badRequest('无效的导入会话')
       if (!Number.isInteger(index) || index < 0 || !Number.isInteger(total) || total < 1 || total > 2000 || index >= total) throw app.httpErrors.badRequest('无效的文件序号')
       if (!/\.(txt|md|markdown)$/i.test(name)) throw app.httpErrors.badRequest('仅支持 TXT、MD 和 Markdown 文件')
-      if (importMode === 'md-directory' && !/\.md$/i.test(name)) throw app.httpErrors.badRequest('目录导入只接收 .md 文件')
+      if (['md-directory', 'project-directory'].includes(importMode) && !/\.md$/i.test(name)) throw app.httpErrors.badRequest('目录导入只接收 .md 文件')
       const body = request.body
       if (!Buffer.isBuffer(body) || !body.length) throw app.httpErrors.badRequest('导入文件为空')
       const directory = join(webnovelDir, 'imports', uploadId)
@@ -801,13 +1083,109 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       if (!root) throw app.httpErrors.badRequest('请输入已有项目目录')
       return inspectExistingProject(root)
     })
+    app.get('/api/writer/projects', async () => {
+      const workspaceRoot = dirname(projectRoot)
+      const entries = await readdir(workspaceRoot, { withFileTypes: true }).catch(() => [])
+      const candidates = new Set<string>([projectRoot])
+      for (const entry of entries) if (entry.isDirectory()) candidates.add(resolve(workspaceRoot, entry.name))
+      const childEntries = await readdir(projectRoot, { withFileTypes: true }).catch(() => [])
+      for (const entry of childEntries) if (entry.isDirectory() && !entry.name.startsWith('.')) candidates.add(resolve(projectRoot, entry.name))
+      const projects: Array<Record<string, unknown>> = []
+      for (const root of candidates) {
+        if (!existsSync(join(root, '.webnovel', 'state.json'))) continue
+        const state = await readFile(join(root, '.webnovel', 'state.json'), 'utf8').then(value => JSON.parse(value) as Record<string, any>).catch(() => undefined)
+        if (!state) continue
+        const info = await stat(join(root, '.webnovel', 'state.json')).catch(() => undefined)
+        projects.push({
+          project_root: root,
+          title: String(state.project_info?.title || state.title || root.split(/[\\/]/).pop() || '未命名小说'),
+          current_chapter: Number(state.progress?.current_chapter || 0),
+          total_words: Number(state.progress?.total_words || 0),
+          active: resolve(root) === projectRoot,
+          updated_at: info?.mtime.toISOString() || '',
+        })
+      }
+      return projects.sort((left, right) => Number(right.active) - Number(left.active) || String(right.updated_at).localeCompare(String(left.updated_at)))
+    })
+    app.get('/api/writer/projects/trash', () => listTrashedProjects(dirname(projectRoot)))
+    app.post('/api/writer/projects/trash', async request => {
+      if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
+      const root = resolve(String((request.body as Record<string, unknown>).project_root || '').trim())
+      if (root === projectRoot) throw app.httpErrors.conflict('当前正在运行的小说不能删除，请先进入另一部小说')
+      try {
+        const result = await trashProject(dirname(projectRoot), root, projectRoot)
+        return { ...result, backed_up: true }
+      } catch (error) {
+        throw app.httpErrors.badRequest(error instanceof Error ? error.message : String(error))
+      }
+    })
+    app.post('/api/writer/projects/trash/:id/restore', async request => {
+      if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
+      try {
+        return await restoreTrashedProject(dirname(projectRoot), (request.params as { id: string }).id)
+      } catch (error) {
+        throw app.httpErrors.conflict(error instanceof Error ? error.message : String(error))
+      }
+    })
+    app.post('/api/writer/projects/trash/:id/purge', async request => {
+      if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
+      try {
+        const confirmation = String((request.body as Record<string, unknown>).confirmation || '')
+        const result = await purgeTrashedProject(dirname(projectRoot), (request.params as { id: string }).id, confirmation)
+        return { ...result, permanently_deleted: true }
+      } catch (error) {
+        throw app.httpErrors.badRequest(error instanceof Error ? error.message : String(error))
+      }
+    })
+    app.post('/api/writer/projects/activate', async request => {
+      if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
+      const root = resolve(String((request.body as Record<string, unknown>).project_root || '').trim())
+      const report = await inspectExistingProject(root)
+      if (!report.valid_project) throw app.httpErrors.badRequest('目标目录不是有效的小说项目')
+      if (root === projectRoot) return { switching: false, active: true, project_root: root, title: report.title }
+      if (!options.switchProject) throw app.httpErrors.serviceUnavailable('当前启动方式不支持自动切换项目，请使用统一启动命令')
+      await useProject(root, dirname(projectRoot))
+      await options.switchProject(root)
+      return { switching: true, active: false, project_root: root, title: report.title }
+    })
+    app.post('/api/writer/projects/import-directory', async (request, reply) => {
+      if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
+      const body = request.body as Record<string, unknown>
+      const uploadId = String(body.upload_id || '')
+      if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw app.httpErrors.badRequest('无效的项目上传会话')
+      try {
+        const dossier = await stageUploadedProject(join(webnovelDir, 'imports'), uploadId, {
+          ignoredFileCount: Number(body.ignored_file_count || 0),
+          systemMarkers: Array.isArray(body.system_markers) ? body.system_markers.map(String) : [],
+        })
+        return workflowService!.start({
+          type: 'project_import_inspect',
+          execution_mode: 'agent',
+          payload: {
+            upload_id: uploadId,
+            workspace_root: String(body.workspace_root || dirname(projectRoot)),
+            root_name: dossier.metadata.root_name,
+            deterministic_report: dossier.deterministic_report,
+          },
+        })
+      } catch (error) {
+        return reply.code(500).send({ detail: `项目目录上传或临时结构恢复失败：${error instanceof Error ? error.message : String(error)}` })
+      }
+    })
     app.post('/api/writer/projects/use', async (request, reply) => {
       if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
       const body = request.body as Record<string, unknown>, root = String(body.project_root || '').trim()
       if (!root) throw app.httpErrors.badRequest('请输入已有项目目录')
       let report
-      try { report = body.repair === true ? await repairExistingProject(root) : await inspectExistingProject(root) }
-      catch (error) { return reply.code(500).send({ detail: `项目备份或结构修复失败：${error instanceof Error ? error.message : String(error)}` }) }
+      try {
+        report = body.initialize_legacy === true
+          ? await initializeLegacyProject(root)
+          : body.repair === true
+            ? await repairExistingProject(root)
+            : await inspectExistingProject(root)
+      } catch (error) {
+        return reply.code(500).send({ detail: `项目备份、初始化或结构修复失败：${error instanceof Error ? error.message : String(error)}` })
+      }
       if (!report.valid_project) throw app.httpErrors.badRequest('目标目录不是有效的小说项目')
       await useProject(report.project_root, dirname(projectRoot))
       const isCurrent = resolve(report.project_root) === projectRoot
@@ -860,6 +1238,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     registerAgentRoutes(app, agent!, writer, csrf, {
       memoryLog: (targetChapter, phase, status, detail, extra) => memoryRuntime!.log(phase, status, targetChapter, detail, extra),
       vectorProject: (path, targetChapter) => ragRuntime!.indexFile(path, targetChapter),
+      workflowUpdated: workflow => workflowService!.publishWorkflow(workflow),
     })
   }
 

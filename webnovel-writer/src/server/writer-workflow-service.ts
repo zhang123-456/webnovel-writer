@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { SecretStore } from './secret-store.js'
 import type { WriterStore } from './writer-store.js'
 import { createNovelProject, initMissingFields, normalizeInitDraft, parseModelJson } from './novel-init-service.js'
 import { buildNovelDossier, createImportedNovelProject, loadUploadedNovel } from './novel-import-service.js'
 import type { PiSessionService } from '../agent/pi-session-service.js'
-import { executeApproval } from '../agent/approval-executor.js'
+import { AgentError } from '../agent/agent-errors.js'
+import { contextualizePlanApproval, executeApproval, planApprovalTarget } from '../agent/approval-executor.js'
 import type { Draft } from './writer-store.js'
 import { formatStyleProfile, normalizeStylePatch, normalizeStyleProfile } from './style-profile.js'
+import { buildStagedProjectDossier, promoteStagedProject } from './legacy-project-upload-service.js'
+import { useProject } from '../core/project-root.js'
 
 type EventListener = (event: Record<string, unknown>) => void
 
@@ -82,6 +85,14 @@ function lastAssistantText(messages: unknown[]): string {
   return ''
 }
 
+export function usablePlanMarkdown(content: string, startChapter: number, endChapter: number): string {
+  const markdown = content.replace(/^```(?:markdown|md)?\s*/i, '').replace(/\s*```$/, '').trim()
+  if (markdown.length < 300) return ''
+  const hasStructure = /^#{1,4}\s+/m.test(markdown) || /(?:核心事件|章节目标|本章目标|伏笔|章末钩子)/.test(markdown)
+  const hasRequestedChapter = startChapter !== endChapter || new RegExp(`第\\s*0*${startChapter}\\s*章`).test(markdown)
+  return hasStructure && hasRequestedChapter ? markdown : ''
+}
+
 export class WriterWorkflowService {
   private readonly listeners = new Set<EventListener>()
   private readonly controllers = new Map<string, AbortController>()
@@ -95,6 +106,7 @@ export class WriterWorkflowService {
     private readonly agent?: PiSessionService,
   ) {
     this.store.failQueuedWorkflows(projectRoot, '服务升级前创建的任务未被执行器接管，请重新点击生成。')
+    this.store.settleNonInteractiveAwaitingWorkflows(projectRoot)
   }
 
   subscribe(listener: EventListener): () => void {
@@ -102,7 +114,27 @@ export class WriterWorkflowService {
     return () => this.listeners.delete(listener)
   }
 
+  publishWorkflow(workflow: Record<string, unknown>): void {
+    this.publish({ type: 'workflow', workflow })
+  }
+
   start(request: Record<string, unknown>): Record<string, unknown> {
+    const type = String(request.type || '')
+    const requestPayload = request.payload && typeof request.payload === 'object' ? request.payload as Record<string, unknown> : {}
+    const duplicate = this.store.workflows(this.projectRoot, 200).find(item => {
+      if (String(item.type) !== type || !['queued', 'running', 'awaiting_user'].includes(String(item.status))) return false
+      const previous = item.request as Record<string, any>
+      if (['write', 'revise', 'review', 'review_revise'].includes(type)) return Number(previous.chapter) === Number(request.chapter)
+      if (type === 'plan') return Number(previous.volume || 1) === Number(request.volume || 1)
+        && Number(previous.payload?.start_chapter || 1) === Number(requestPayload.start_chapter || 1)
+        && Number(previous.payload?.end_chapter || previous.payload?.start_chapter || 1) === Number(requestPayload.end_chapter || requestPayload.start_chapter || 1)
+      if (['init', 'project_import_inspect'].includes(type)) return true
+      return false
+    })
+    if (duplicate) {
+      this.publish({ type: 'workflow', workflow: duplicate, reused: true })
+      return duplicate
+    }
     const workflow = this.store.createWorkflow(this.projectRoot, request)
     this.publish({ type: 'workflow', workflow })
     setImmediate(() => void this.execute(String(workflow.id)))
@@ -116,10 +148,43 @@ export class WriterWorkflowService {
     const workflowResult = workflow.result as Record<string, unknown>
     if (workflow.type === 'plan' && workflow.status === 'awaiting_user' && workflowResult.agent_approval_id) {
       const approval = this.store.approval(String(workflowResult.agent_approval_id))
-      if (!approval || approval.status !== 'pending') throw new Error('大纲确认请求不存在或已经处理')
-      const applied = await executeApproval(approval, this.store)
-      this.store.resolveApproval(approval.id, 'approved', applied)
-      return this.update(id, { status: 'completed', stage: 'completed', progress: 100, result: { ...workflowResult, approval_result: applied } })
+      if (!approval) throw new AgentError('agent_session_not_found', '大纲确认请求不存在', 404)
+      if (approval.status === 'rejected') throw new AgentError('agent_approval_used', '这份大纲已被拒绝，请重新发起讨论', 409)
+      let effectiveApproval = approval
+      if (approval.status === 'expired') {
+        effectiveApproval = this.store.createApproval(approval.session_id, approval.project_root, approval.operation, approval.payload)
+      }
+      const contextualApproval = contextualizePlanApproval(effectiveApproval, workflow.request as Record<string, unknown>)
+      let applied = approval.result
+      const expectedPath = planApprovalTarget(contextualApproval)
+      if (effectiveApproval.status === 'pending' || String(applied.path || '') !== expectedPath) {
+        applied = await executeApproval(contextualApproval, this.store)
+        this.store.resolveApproval(effectiveApproval.id, 'approved', applied)
+      }
+      return this.update(id, { status: 'completed', stage: 'completed', progress: 100, result: { ...workflowResult, agent_approval_id: effectiveApproval.id, approval_result: applied } })
+    }
+    if (workflow.type === 'project_import_inspect' && workflow.status === 'awaiting_user') {
+      const request = workflow.request as { payload?: Record<string, unknown> }
+      const uploadId = String(request.payload?.upload_id || '')
+      const workspaceRoot = String(request.payload?.workspace_root || dirname(this.projectRoot))
+      const analysis = workflowResult.analysis as Record<string, unknown> | undefined
+      if (!analysis || analysis.ready_to_import === false) throw new Error('Agent 判断当前目录还不能作为已有小说项目导入')
+      const initialize = payload.initialize === undefined ? Boolean(analysis.needs_initialization) : Boolean(payload.initialize)
+      this.update(id, { status: 'running', stage: 'promoting_project', progress: 82, result: workflowResult })
+      const report = await promoteStagedProject(join(this.projectRoot, '.webnovel', 'imports'), uploadId, workspaceRoot, initialize)
+      await useProject(report.project_root, dirname(this.projectRoot))
+      const isCurrent = resolve(report.project_root) === resolve(this.projectRoot)
+      return this.update(id, {
+        status: 'completed', stage: 'completed', progress: 100,
+        result: {
+          ...workflowResult,
+          ...report,
+          registered: true,
+          active: isCurrent,
+          restart_required: !isCurrent,
+          restart_command: !isCurrent ? `webnovel --project-root "${report.project_root}" start` : '',
+        },
+      })
     }
     if (workflow.type !== 'init' || workflow.status !== 'awaiting_user') throw new Error('当前工作流不能执行该确认操作')
     const result = workflow.result as { candidates?: unknown[] }
@@ -139,6 +204,24 @@ export class WriterWorkflowService {
       this.update(id, { status: 'failed', stage: 'failed', error: detail })
       throw error
     }
+  }
+
+  deleteAwaiting(id: string): Record<string, unknown> {
+    const workflow = this.store.workflow(this.projectRoot, id)
+    if (!workflow) throw new AgentError('agent_session_not_found', '工作流记录不存在', 404)
+    if (!['awaiting_user', 'failed', 'completed'].includes(String(workflow.status))) {
+      throw new AgentError('agent_busy', '只能清理等待确认、执行失败或已完成的任务；排队中或执行中的任务请先等待结束', 409)
+    }
+    const result = workflow.result as Record<string, unknown>
+    const approvalId = String(result.agent_approval_id || '')
+    if (approvalId) {
+      const approval = this.store.approval(approvalId)
+      if (approval?.status === 'pending') this.agent?.completeApproval(this.store.resolveApproval(approvalId, 'rejected', { rejected: true, reason: 'workflow_deleted' }))
+    }
+    if (!this.store.deleteWorkflow(this.projectRoot, id)) throw new AgentError('agent_session_not_found', '工作流记录不存在', 404)
+    const deleted = { deleted: true, id, type: workflow.type, status: workflow.status }
+    this.publish({ type: 'workflow_deleted', workflow_id: id, workflow: deleted })
+    return deleted
   }
 
   close(): void {
@@ -181,6 +264,59 @@ export class WriterWorkflowService {
     return parts.join('\n\n').slice(0, 80_000)
   }
 
+  private chapterOutlinePath(chapter: number): string | undefined {
+    const outlineRoot = join(this.projectRoot, '大纲')
+    const padded = String(chapter).padStart(3, '0')
+    const canonical = [
+      join(outlineRoot, `细纲_第${padded}章.md`),
+      join(outlineRoot, `细纲_第${chapter}章.md`),
+      join(outlineRoot, `第${padded}章_细纲.md`),
+      join(outlineRoot, `第${chapter}章_细纲.md`),
+    ]
+    for (const path of canonical) {
+      if (existsSync(path) && readFileSync(path, 'utf8').trim()) return path
+    }
+    if (!existsSync(outlineRoot)) return undefined
+    const pending = [outlineRoot]
+    while (pending.length) {
+      const directory = pending.pop()!
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name)
+        if (entry.isDirectory()) { pending.push(path); continue }
+        if (!entry.isFile() || !/\.md$/i.test(entry.name) || !/(?:细纲|章纲)/.test(entry.name)) continue
+        const numbers = [...entry.name.matchAll(/\d+/g)].map(match => Number(match[0]))
+        if (numbers.includes(chapter) && readFileSync(path, 'utf8').trim()) return path
+      }
+    }
+    return undefined
+  }
+
+  hasChapterOutline(chapter: number): boolean {
+    return Number.isInteger(chapter) && chapter > 0 && Boolean(this.chapterOutlinePath(chapter))
+  }
+
+  latestWrittenChapter(): number {
+    let latest = this.store.draftSummaries(this.projectRoot)
+      .filter(item => item.word_count > 0)
+      .reduce((maximum, item) => Math.max(maximum, item.chapter), 0)
+    const manuscriptRoot = join(this.projectRoot, '正文')
+    if (!existsSync(manuscriptRoot)) return latest
+    const pending = [manuscriptRoot]
+    while (pending.length) {
+      const directory = pending.pop()!
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name)
+        if (entry.isDirectory()) { pending.push(path); continue }
+        if (!entry.isFile()) continue
+        const match = /^第0*(\d+)章(?:[-_ ].*?)?\.(?:md|txt|markdown)$/i.exec(entry.name)
+        if (match && readFileSync(path, 'utf8').trim()) latest = Math.max(latest, Number(match[1]))
+      }
+    }
+    return latest
+  }
+
+  nextWritableChapter(): number { return this.latestWrittenChapter() + 1 }
+
   private async executeWithAgent(
     id: string,
     type: string,
@@ -196,7 +332,7 @@ export class WriterWorkflowService {
     const modelId = String(settings.agent_model_id || '')
     const configuredThinking = String(settings.agent_thinking_level || '')
     const thinkingLevel = (['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(configuredThinking)
-      ? configuredThinking : ['review', 'review_revise', 'init', 'import_novel', 'style_learn'].includes(type) ? 'high' : 'medium') as any
+      ? configuredThinking : ['review', 'review_revise', 'init', 'import_novel', 'project_import_inspect', 'style_learn'].includes(type) ? 'high' : 'medium') as any
     let prompt = ''
     const styleProfile = normalizeStyleProfile(settings.style_profile)
     const styleRules = formatStyleProfile(styleProfile)
@@ -230,7 +366,7 @@ export class WriterWorkflowService {
       prompt = `WEBNOVEL_STYLE_DISCUSSION\n你是当前小说的文风编辑，与作者讨论文风档案。依据当前档案 ${JSON.stringify(styleProfile)} 和历史 ${JSON.stringify(history)} 回答作者问题“${instruction || '请评价当前文风档案'}”。只输出严格 JSON：{"reply":"讨论回复","patch":{}}。patch只放你明确建议修改的文风字段，可用字段：name,summary,narrative_voice,sentence_rhythm,dialogue_style,description_style,emotional_tone,pacing,vocabulary,avoid_patterns,custom_rules。不要自动保存，不要调用工具。`
     } else if (type === 'plan') {
       const start = Number(request.payload?.start_chapter || 1), end = Number(request.payload?.end_chapter || start + 9), volume = Number(request.volume || 1)
-      prompt = `这是工作台大纲任务。读取故事状态与必要上下文，为第${volume}卷第${start}-${end}章生成可执行大纲。要求：${instruction || '规划主线、爽点循环和章末钩子'}。必须调用 story_plan 提交完整 Markdown 大纲并创建作者确认请求，volume=${volume}。`
+      prompt = `这是工作台大纲任务。读取故事状态与必要上下文，为第${volume}卷第${start}-${end}章生成可执行大纲。要求：${instruction || '规划主线、爽点循环和章末钩子'}。必须调用 story_plan 提交完整 Markdown 大纲并创建作者确认请求，volume=${volume}，plan_kind=${start === end ? 'chapter' : 'volume'}，start_chapter=${start}，end_chapter=${end}。`
     } else if (type === 'init_discuss') {
       const payload = request.payload || {}
       prompt = `WEBNOVEL_INIT_DISCUSSION\n这是创建小说讨论任务。根据当前草案 ${JSON.stringify(normalizeInitDraft(payload.draft))}、历史 ${JSON.stringify(Array.isArray(payload.history) ? payload.history.slice(-10) : [])} 和作者本轮输入“${instruction}”，只输出严格 JSON：{"reply":"面向作者的回复","patch":{},"missing_fields":[],"summary":"方向摘要"}。patch只使用小说初始化扁平字段，hard_constraints和core_selling_points为数组。不要调用写入工具。`
@@ -245,6 +381,19 @@ export class WriterWorkflowService {
       this.update(id, { stage: 'agent_parsing_novel', progress: 12, result: { execution_mode: 'pi-agent' } })
       imported = await loadUploadedNovel(join(this.projectRoot, '.webnovel', 'imports'), uploadId)
       prompt = `WEBNOVEL_IMPORT_ANALYSIS\n根据覆盖每章首尾的整书档案还原已有小说事实。只输出严格 JSON，包含 title,genre,target_words,target_chapters,one_liner,core_conflict,target_reader,platform,protagonist_name,protagonist_desire,protagonist_flaw,antagonist_mirror,golden_finger_type,golden_finger_cost,world_scale,power_system_type,factions,anti_trope,hard_constraints,core_selling_points,opening_hook。hard_constraints至少2条；不确定用“未明确”。不要调用写入工具。\n\n${buildNovelDossier(imported.chapters, String(payload.title_hint || ''))}`
+    } else if (type === 'project_import_inspect') {
+      const payload = request.payload || {}, uploadId = String(payload.upload_id || '')
+      if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw new Error('无效的项目上传会话')
+      this.update(id, { stage: 'agent_inspecting_project', progress: 20, result: { execution_mode: 'pi-agent' } })
+      const dossier = await buildStagedProjectDossier(join(this.projectRoot, '.webnovel', 'imports'), uploadId)
+      prompt = `WEBNOVEL_PROJECT_IMPORT_INSPECTION
+这是一个独立的结构分类任务。忽略当前创作主会话此前的正文生成、改稿和讨论内容，只处理下面提供的项目元数据。
+你只负责判断上传目录是什么项目，以及是否需要初始化，禁止分析完整剧情、角色、文风或逐章内容，禁止调用任何工具。
+只输出严格 JSON：{"classification":"new_project|legacy_project|initialized_project","needs_initialization":true,"ready_to_import":true,"confidence":0.0,"title":"项目名","reasons":["依据"],"recommended_action":"建议"}。
+判定规则：存在可解析 state.json 标记属于 initialized_project；有正文但没有系统状态属于 legacy_project；没有正文的资料目录属于 new_project 且 ready_to_import=false。系统标记只用于识别，不代表其内容已上传。不得根据节选推断剧情完整性。
+目录元数据：${JSON.stringify(dossier.metadata)}
+确定性结构检查：${JSON.stringify(dossier.deterministic_report)}
+最小节选（最多总纲与第一章各前800字符）：${JSON.stringify(dossier.excerpts)}`
     } else throw new Error(`Pi Agent 尚未接入工作台任务：${type}`)
 
     const reusableTitle = type === 'chat' && chapter ? `正文讨论·第${chapter}章`
@@ -252,12 +401,14 @@ export class WriterWorkflowService {
       : type === 'plan' ? '大纲讨论'
         : type === 'style_discuss' || type === 'style_learn' ? '文风讨论'
           : type === 'init_discuss' ? '小说创建讨论' : ''
-    const existing = reusableTitle ? this.agent.list(200).find(item => item.title === reusableTitle) : undefined
+    const projectInspectTitle = type === 'project_import_inspect' ? `项目接入检查·${String(request.payload?.root_name || '未命名')}` : ''
+    const effectiveTitle = projectInspectTitle || reusableTitle
+    const existing = effectiveTitle ? this.agent.list(200).find(item => item.title === effectiveTitle && item.status !== 'running') : undefined
     const session = existing ? await this.agent.get(existing.id) : await this.agent.create({
       mode: 'agent',
       ...(provider && modelId ? { model: { provider, modelId } } : {}),
       thinkingLevel,
-      title: reusableTitle || `工作台·${type}${chapter ? `·第${chapter}章` : ''}`,
+      title: effectiveTitle || `工作台·${type}${chapter ? `·第${chapter}章` : ''}`,
     })
     const baseResult = { agent_session_id: session.id, execution_mode: 'pi-agent' }
     this.update(id, { status: 'running', stage: 'agent_preparing', progress: type === 'import_novel' ? 18 : 10, result: baseResult })
@@ -273,12 +424,20 @@ export class WriterWorkflowService {
           const toolName = String(event.data.tool_name || 'unknown')
           if (!startedTools.has(toolName)) { startedTools.add(toolName); this.update(id, { stage: `agent_tool:${toolName}`, progress: 52 }) }
         }
-        if (event.type === 'approval.required') this.update(id, { stage: 'agent_waiting_approval', progress: 72 })
+        if (event.type === 'approval.required') {
+          const approval = event.data.approval && typeof event.data.approval === 'object' ? event.data.approval as Record<string, unknown> : {}
+          const currentWorkflow = this.store.workflow(this.projectRoot, id)
+          this.update(id, { status: 'awaiting_user', stage: 'agent_waiting_approval', progress: 72, result: { ...(currentWorkflow?.result as Record<string, unknown> || {}), agent_session_id: session.id, agent_approval_id: String(approval.id || '') } })
+        }
+        if (event.type === 'approval.resolved') this.update(id, { status: 'running', stage: 'agent_resuming_after_approval', progress: 78 })
         if (event.type === 'run.completed') { unsubscribe(); resolve() }
         if (event.type === 'run.failed') { unsubscribe(); reject(new Error(String(event.data.error || 'Pi Agent 任务失败'))) }
       })
     })
-    await this.agent.prompt(session.id, prompt)
+    const approvalIdsBeforeRun = type === 'plan'
+      ? new Set(this.store.approvals(this.projectRoot).filter(item => item.operation === 'plan.apply').map(item => item.id))
+      : new Set<string>()
+    await this.agent.promptAndWait(session.id, prompt)
     await terminal
     const finalSession = await this.agent.get(session.id)
     const agentMeta = { ...baseResult, agent_model: `${finalSession.model_provider}/${finalSession.model_id}`, context_usage: finalSession.context_usage }
@@ -286,7 +445,7 @@ export class WriterWorkflowService {
     if (['write', 'revise'].includes(type)) {
       const draft = this.store.draft(this.projectRoot, chapter)
       if (draft.revision <= (current?.revision || 0)) throw new Error('Pi Agent 未调用 story_draft 保存新草稿')
-      this.update(id, { status: 'awaiting_user', stage: 'edit_draft', progress: 70, result: { ...agentMeta, chapter, draft } })
+      this.update(id, { status: 'completed', stage: 'edit_draft', progress: 100, result: { ...agentMeta, chapter, draft } })
     } else if (type === 'review') {
       const draft = this.store.draft(this.projectRoot, chapter)
       if (draft.reviewed_sha256 !== draft.sha256) throw new Error('Pi Agent 未调用 story_review 保存审查结论')
@@ -295,7 +454,7 @@ export class WriterWorkflowService {
       const draft = this.store.draft(this.projectRoot, chapter)
       if (draft.revision <= (current?.revision || 0)) throw new Error('Pi Agent 未调用 story_draft 保存改稿')
       if (draft.reviewed_sha256 === draft.sha256) this.update(id, { status: 'completed', stage: 'completed', progress: 100, result: { ...agentMeta, draft, review: draft.review, applied_issues: selectedReviewIssues } })
-      else this.update(id, { status: 'awaiting_user', stage: 're_review_failed', progress: 82, result: { ...agentMeta, draft, applied_issues: selectedReviewIssues, review_error: 'Pi Agent 已保存改稿，但没有完成 story_review，请手动深度审查' } })
+      else this.update(id, { status: 'completed', stage: 're_review_failed', progress: 100, result: { ...agentMeta, draft, applied_issues: selectedReviewIssues, review_error: 'Pi Agent 已保存改稿，但没有完成 story_review，请手动深度审查' } })
     } else if (type === 'chat') {
       const reply = lastAssistantText(finalSession.messages)
       this.update(id, { status: 'completed', stage: 'completed', progress: 100, result: { ...agentMeta, reply } })
@@ -312,9 +471,24 @@ export class WriterWorkflowService {
       const parsed = parseModelJson(lastAssistantText(finalSession.messages))
       this.update(id, { status: 'completed', stage: 'style_discussed', progress: 100, result: { ...agentMeta, reply: String(parsed.reply || ''), patch: normalizeStylePatch(parsed.patch) } })
     } else if (type === 'plan') {
-      const approval = this.store.approvals(this.projectRoot, 'pending').find(item => item.session_id === session.id && item.operation === 'plan.apply')
-      if (!approval) throw new Error('Pi Agent 未调用 story_plan 创建大纲确认请求')
-      this.update(id, { status: 'awaiting_user', stage: 'approve_plan', progress: 75, result: { ...agentMeta, agent_approval_id: approval.id, volume_outline_markdown: String(approval.payload.markdown || ''), summary: approval.payload.summary } })
+      const start = Number(request.payload?.start_chapter || 1), end = Number(request.payload?.end_chapter || start + 9), volume = Number(request.volume || 1)
+      let approval = this.store.approvals(this.projectRoot).find(item => item.session_id === session.id && item.operation === 'plan.apply' && !approvalIdsBeforeRun.has(item.id))
+      if (!approval) {
+        const markdown = usablePlanMarkdown(lastAssistantText(finalSession.messages), start, end)
+        if (!markdown) throw new Error('Pi Agent 未调用 story_plan，也未返回可恢复的完整大纲')
+        approval = this.store.createApproval(session.id, this.projectRoot, 'plan.apply', {
+          volume,
+          plan_kind: start === end ? 'chapter' : 'volume',
+          start_chapter: start,
+          end_chapter: end,
+          markdown,
+          summary: `Pi Agent 返回了完整大纲但漏调 story_plan，系统已自动补建确认请求（第${start}-${end}章）`,
+        })
+        this.console(id, 'approval_recovered', { task: type, approval_id: approval.id, reason: 'agent_returned_markdown_without_story_plan' })
+      }
+      if (approval.status === 'approved') this.update(id, { status: 'completed', stage: 'completed', progress: 100, result: { ...agentMeta, agent_approval_id: approval.id, approval_result: approval.result, volume_outline_markdown: String(approval.payload.markdown || ''), summary: approval.payload.summary } })
+      else if (approval.status === 'rejected') this.update(id, { status: 'completed', stage: 'plan_rejected', progress: 100, result: { ...agentMeta, agent_approval_id: approval.id, rejected: true, summary: approval.payload.summary } })
+      else this.update(id, { status: 'awaiting_user', stage: 'approve_plan', progress: 75, result: { ...agentMeta, agent_approval_id: approval.id, volume_outline_markdown: String(approval.payload.markdown || ''), summary: approval.payload.summary } })
     } else if (type === 'init_discuss') {
       const parsed = parseModelJson(lastAssistantText(finalSession.messages)), patch = normalizeInitDraft(parsed.patch, true)
       const collected = normalizeInitDraft({ ...normalizeInitDraft(request.payload?.draft), ...patch }), missingFields = initMissingFields(collected)
@@ -331,6 +505,46 @@ export class WriterWorkflowService {
       const analysis = normalizeInitDraft({ ...parsed, title: String(payload.title_hint || parsed.title || fallbackTitle), target_chapters: imported.chapters.length, hard_constraints: constraints })
       const created = await createImportedNovelProject(String(payload.workspace_root || this.projectRoot), analysis, imported.chapters, imported.files)
       this.update(id, { status: 'completed', stage: 'completed', progress: 100, result: { ...agentMeta, analysis, ...created } })
+    } else if (type === 'project_import_inspect') {
+      let parsed: Record<string, unknown>
+      let analysisSource = 'agent'
+      try {
+        parsed = parseModelJson(lastAssistantText(finalSession.messages))
+      } catch {
+        this.update(id, { stage: 'agent_correcting_format', progress: 60, result: agentMeta })
+        const corrected = await this.agent.promptAndWait(session.id, `WEBNOVEL_PROJECT_IMPORT_INSPECTION_FORMAT_CORRECTION
+你上一条回复不是可解析的 JSON。不要解释、不要继续正文创作、不要使用 Markdown 代码块，只输出一个 JSON 对象，字段必须为 classification、needs_initialization、ready_to_import、confidence、title、reasons、recommended_action。仍然只依据上一轮已给出的目录结构信息。`)
+        try {
+          parsed = parseModelJson(lastAssistantText(corrected.messages))
+          analysisSource = 'agent_format_corrected'
+        } catch {
+          const report = request.payload?.deterministic_report as Record<string, unknown> | undefined
+          const validProject = Boolean(report?.valid_project)
+          const canInitialize = Boolean(report?.can_initialize_legacy)
+          parsed = {
+            classification: validProject ? 'initialized_project' : canInitialize ? 'legacy_project' : 'new_project',
+            needs_initialization: !validProject && canInitialize,
+            ready_to_import: validProject || canInitialize,
+            confidence: 0.95,
+            title: String(report?.title || request.payload?.root_name || ''),
+            reasons: validProject ? ['检测到有效项目状态'] : canInitialize ? ['检测到正文目录但缺少有效系统状态'] : ['未检测到可接入的正文项目结构'],
+            recommended_action: validProject ? '直接导入已初始化项目' : canInitialize ? '初始化上传副本后导入' : '补充正文目录后重新检查',
+          }
+          analysisSource = 'deterministic_fallback'
+        }
+      }
+      const classification = ['new_project', 'legacy_project', 'initialized_project'].includes(String(parsed.classification)) ? String(parsed.classification) : 'legacy_project'
+      const analysis = {
+        classification,
+        needs_initialization: Boolean(parsed.needs_initialization),
+        ready_to_import: Boolean(parsed.ready_to_import),
+        confidence: Math.max(0, Math.min(1, Number(parsed.confidence || 0))),
+        title: String(parsed.title || request.payload?.root_name || ''),
+        reasons: Array.isArray(parsed.reasons) ? parsed.reasons.map(String).slice(0, 8) : [],
+        recommended_action: String(parsed.recommended_action || ''),
+        source: analysisSource,
+      }
+      this.update(id, { status: 'awaiting_user', stage: 'confirm_project_import', progress: 70, result: { ...agentMeta, analysis } })
     }
   }
 
@@ -441,6 +655,34 @@ export class WriterWorkflowService {
       this.update(id, { status: 'running', stage: 'preparing', progress: 5, error: '' })
       const chapter = Number(request.chapter || 0)
       if (['write', 'revise', 'review', 'review_revise'].includes(type) && (!Number.isInteger(chapter) || chapter < 1)) throw new Error('章节号必须是大于 0 的整数')
+      const latestWrittenChapter = type === 'write' ? this.latestWrittenChapter() : 0
+      if (type === 'write' && chapter !== latestWrittenChapter + 1) {
+        const requiredChapter = latestWrittenChapter + 1
+        this.update(id, {
+          status: 'completed', stage: 'chapter_sequence_required', progress: 100,
+          result: {
+            chapter,
+            generation_stopped: true,
+            latest_written_chapter: latestWrittenChapter,
+            required_chapter: requiredChapter,
+            reason: `必须按顺序创作正文：当前最新正文是第 ${latestWrittenChapter} 章，请先完成第 ${requiredChapter} 章，不能跳到第 ${chapter} 章。`,
+          },
+        })
+        return
+      }
+      if (type === 'write' && !this.chapterOutlinePath(chapter)) {
+        const requiredOutlinePath = `大纲/细纲_第${String(chapter).padStart(3, '0')}章.md`
+        this.update(id, {
+          status: 'completed', stage: 'chapter_outline_required', progress: 100,
+          result: {
+            chapter,
+            generation_stopped: true,
+            required_outline_path: requiredOutlinePath,
+            suggested_prompt: `第 ${chapter} 章还没有细纲，正文生成已停止。请先和我讨论本章目标、冲突推进、出场人物、伏笔处理、爽点和章末钩子；确认后将细纲保存到 ${requiredOutlinePath}，再生成正文。\n\n[我的问题]\n`,
+          },
+        })
+        return
+      }
       const context = chapter > 0 ? await this.projectContext(chapter) : ''
       const instruction = String(request.instruction || '').trim()
       const current = chapter > 0 ? this.store.draft(this.projectRoot, chapter) : undefined
@@ -552,7 +794,7 @@ export class WriterWorkflowService {
         } catch (reviewError) {
           const reviewErrorText = reviewError instanceof Error ? reviewError.message : String(reviewError)
           this.console(id, 'warning', { task: `${type}:review`, content: reviewErrorText })
-          this.update(id, { status: 'awaiting_user', stage: 're_review_failed', progress: 82, result: { based_on_revision: current.revision, selected_issue_indices: requestedIndices, applied_issues: selectedIssues, draft: saved, rewrite_model: revised.model, rewrite_usage: revised.usage, review_error: reviewErrorText } })
+          this.update(id, { status: 'completed', stage: 're_review_failed', progress: 100, result: { based_on_revision: current.revision, selected_issue_indices: requestedIndices, applied_issues: selectedIssues, draft: saved, rewrite_model: revised.model, rewrite_usage: revised.usage, review_error: reviewErrorText } })
         }
         return
       } else if (type === 'review') {
@@ -572,11 +814,14 @@ export class WriterWorkflowService {
       const result = await this.complete(id, type, [{ role: 'system', content: system }, { role: 'user', content: `固定项目资料：\n${context}` }, { role: 'assistant', content: '已读取固定项目资料。' }, { role: 'user', content: prompt }])
       this.publish({ type: 'text_delta', workflow_id: id, delta: result.content })
       const saved = this.store.saveDraft(this.projectRoot, chapter, result.content, current!.revision)
-      this.update(id, { status: 'awaiting_user', stage: 'edit_draft', progress: 70, result: { chapter, draft: saved, model: result.model, usage: result.usage } })
+      this.update(id, { status: 'completed', stage: 'edit_draft', progress: 100, result: { chapter, draft: saved, model: result.model, usage: result.usage } })
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
       this.console(id, 'error', { task: type, content: detail })
-      this.update(id, { status: 'failed', stage: 'failed', error: detail })
+      // An awaiting workflow may be deleted while its Agent approval barrier is
+      // being released. In that case the background executor must end quietly
+      // instead of recreating/updating a record the user explicitly removed.
+      if (this.store.workflow(this.projectRoot, id)) this.update(id, { status: 'failed', stage: 'failed', error: detail })
     }
   }
 }

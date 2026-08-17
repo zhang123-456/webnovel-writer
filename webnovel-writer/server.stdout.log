@@ -1,0 +1,50 @@
+{"level":30,"time":1786959463500,"pid":46144,"hostname":"PC-202511101738","msg":"Server listening at http://127.0.0.1:8765"}
+
+Webnovel unified runtime started
+Project:      D:\Tools\aiwrite\让你管账号，你高燃混剪炸全网
+Dashboard UI: http://127.0.0.1:8765/
+Dashboard API:http://127.0.0.1:8765/api/project/info
+Writer:       http://127.0.0.1:8765/writer
+Health:       http://127.0.0.1:8765/api/health
+Services:     dashboard, writer-api, pi-agent, agent-sse, sse, file-watcher
+Press Ctrl+C to stop all services together.
+
+{"level":30,"time":1786959463693,"pid":46144,"hostname":"PC-202511101738","reqId":"req-1","req":{"method":"GET","url":"/api/agent/sessions/c37424ae-bfb2-4b39-8a0f-19244e8f89bd","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61088},"msg":"incoming request"}
+{"level":30,"time":1786959464665,"pid":46144,"hostname":"PC-202511101738","reqId":"req-2","req":{"method":"GET","url":"/api/events","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61095},"msg":"incoming request"}
+{"level":30,"time":1786959464666,"pid":46144,"hostname":"PC-202511101738","reqId":"req-3","req":{"method":"GET","url":"/api/writer/events","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61096},"msg":"incoming request"}
+{"level":30,"time":1786959464667,"pid":46144,"hostname":"PC-202511101738","reqId":"req-4","req":{"method":"GET","url":"/api/agent/sessions/c37424ae-bfb2-4b39-8a0f-19244e8f89bd/events","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61097},"msg":"incoming request"}
+{"level":30,"time":1786959464713,"pid":46144,"hostname":"PC-202511101738","reqId":"req-1","res":{"statusCode":200},"responseTime":1019.3993999999993,"msg":"request completed"}
+{"level":30,"time":1786959464726,"pid":46144,"hostname":"PC-202511101738","reqId":"req-5","req":{"method":"GET","url":"/api/relationships?limit=1000","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61106},"msg":"incoming request"}
+{"level":30,"time":1786959464728,"pid":46144,"hostname":"PC-202511101738","reqId":"req-5","res":{"statusCode":200},"responseTime":1.301900000000387,"msg":"request completed"}
+{"level":30,"time":1786959464728,"pid":46144,"hostname":"PC-202511101738","reqId":"req-6","req":{"method":"GET","url":"/api/relationship-events?limit=5000","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61105},"msg":"incoming request"}
+{"level":30,"time":1786959464729,"pid":46144,"hostname":"PC-202511101738","reqId":"req-6","res":{"statusCode":200},"responseTime":1.0740999999998166,"msg":"request completed"}
+{"level":30,"time":1786959464729,"pid":46144,"hostname":"PC-202511101738","reqId":"req-7","req":{"method":"GET","url":"/api/entities","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61088},"msg":"incoming request"}
+{"level":30,"time":1786959464730,"pid":46144,"hostname":"PC-202511101738","reqId":"req-7","res":{"statusCode":200},"responseTime":1.269600000000537,"msg":"request completed"}
+{"level":30,"time":1786959464731,"pid":46144,"hostname":"PC-202511101738","reqId":"req-8","req":{"method":"GET","url":"/api/files/tree","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61106},"msg":"incoming request"}
+{"level":30,"time":1786959464731,"pid":46144,"hostname":"PC-202511101738","reqId":"req-9","req":{"method":"GET","url":"/api/project/info","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61105},"msg":"incoming request"}
+{"level":30,"time":1786959464733,"pid":46144,"hostname":"PC-202511101738","reqId":"req-8","res":{"statusCode":200},"responseTime":2.910899999999856,"msg":"request completed"}
+{"level":30,"time":1786959464734,"pid":46144,"hostname":"PC-202511101738","reqId":"req-9","res":{"statusCode":200},"responseTime":3.3635999999996784,"msg":"request completed"}
+{"level":30,"time":1786959474288,"pid":46144,"hostname":"PC-202511101738","reqId":"req-a","req":{"method":"GET","url":"/api/health","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61145},"msg":"incoming request"}
+{"level":30,"time":1786959474289,"pid":46144,"hostname":"PC-202511101738","reqId":"req-a","res":{"statusCode":200},"responseTime":0.7178000000003522,"msg":"request completed"}
+{"level":30,"time":1786959474314,"pid":46144,"hostname":"PC-202511101738","reqId":"req-b","req":{"method":"GET","url":"/api/writer/chapters","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61145},"msg":"incoming request"}
+{"level":30,"time":1786959474320,"pid":46144,"hostname":"PC-202511101738","reqId":"req-b","res":{"statusCode":200},"responseTime":5.732500000000073,"msg":"request completed"}
+{"level":30,"time":1786959474331,"pid":46144,"hostname":"PC-202511101738","reqId":"req-c","req":{"method":"GET","url":"/api/writer/drafts/23","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61145},"msg":"incoming request"}
+{"level":30,"time":1786959474337,"pid":46144,"hostname":"PC-202511101738","reqId":"req-c","res":{"statusCode":200},"responseTime":5.935999999999694,"msg":"request completed"}
+{"level":30,"time":1786959479674,"pid":46144,"hostname":"PC-202511101738","reqId":"req-d","req":{"method":"GET","url":"/api/agent/sessions/c37424ae-bfb2-4b39-8a0f-19244e8f89bd","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61105},"msg":"incoming request"}
+{"level":30,"time":1786959479696,"pid":46144,"hostname":"PC-202511101738","reqId":"req-d","res":{"statusCode":200},"responseTime":21.56000000000131,"msg":"request completed"}
+{"level":30,"time":1786959479696,"pid":46144,"hostname":"PC-202511101738","reqId":"req-e","req":{"method":"GET","url":"/api/agent/sessions","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61106},"msg":"incoming request"}
+{"level":30,"time":1786959479697,"pid":46144,"hostname":"PC-202511101738","reqId":"req-e","res":{"statusCode":200},"responseTime":0.7944999999999709,"msg":"request completed"}
+{"level":30,"time":1786959479697,"pid":46144,"hostname":"PC-202511101738","reqId":"req-f","req":{"method":"GET","url":"/api/agent/approvals?status=pending","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61088},"msg":"incoming request"}
+{"level":30,"time":1786959479697,"pid":46144,"hostname":"PC-202511101738","reqId":"req-f","res":{"statusCode":200},"responseTime":0.44139999999970314,"msg":"request completed"}
+{"level":30,"time":1786959479708,"pid":46144,"hostname":"PC-202511101738","reqId":"req-g","req":{"method":"GET","url":"/api/entities","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61088},"msg":"incoming request"}
+{"level":30,"time":1786959479710,"pid":46144,"hostname":"PC-202511101738","reqId":"req-g","res":{"statusCode":200},"responseTime":1.8504000000029919,"msg":"request completed"}
+{"level":30,"time":1786959479710,"pid":46144,"hostname":"PC-202511101738","reqId":"req-h","req":{"method":"GET","url":"/api/relationships?limit=1000","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61106},"msg":"incoming request"}
+{"level":30,"time":1786959479711,"pid":46144,"hostname":"PC-202511101738","reqId":"req-h","res":{"statusCode":200},"responseTime":1.1091000000014901,"msg":"request completed"}
+{"level":30,"time":1786959479711,"pid":46144,"hostname":"PC-202511101738","reqId":"req-i","req":{"method":"GET","url":"/api/relationship-events?limit=5000","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61105},"msg":"incoming request"}
+{"level":30,"time":1786959479712,"pid":46144,"hostname":"PC-202511101738","reqId":"req-i","res":{"statusCode":200},"responseTime":0.740300000001298,"msg":"request completed"}
+{"level":30,"time":1786959479712,"pid":46144,"hostname":"PC-202511101738","reqId":"req-j","req":{"method":"GET","url":"/api/files/tree","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61088},"msg":"incoming request"}
+{"level":30,"time":1786959479712,"pid":46144,"hostname":"PC-202511101738","reqId":"req-k","req":{"method":"GET","url":"/api/project/info","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61106},"msg":"incoming request"}
+{"level":30,"time":1786959479714,"pid":46144,"hostname":"PC-202511101738","reqId":"req-j","res":{"statusCode":200},"responseTime":2.1445000000021537,"msg":"request completed"}
+{"level":30,"time":1786959479715,"pid":46144,"hostname":"PC-202511101738","reqId":"req-k","res":{"statusCode":200},"responseTime":2.967899999999645,"msg":"request completed"}
+{"level":30,"time":1786959491670,"pid":46144,"hostname":"PC-202511101738","reqId":"req-l","req":{"method":"GET","url":"/api/writer/chapters","host":"127.0.0.1:8765","remoteAddress":"127.0.0.1","remotePort":61200},"msg":"incoming request"}
+{"level":30,"time":1786959491674,"pid":46144,"hostname":"PC-202511101738","reqId":"req-l","res":{"statusCode":200},"responseTime":4.435400000002119,"msg":"request completed"}

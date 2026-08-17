@@ -11,6 +11,11 @@ const ForeshadowingPage = lazy(() => import('./pages/ForeshadowingPage.jsx'))
 const FilesPage = lazy(() => import('./pages/FilesPage.jsx'))
 const SystemPage = lazy(() => import('./pages/SystemPage.jsx'))
 const AgentPage = lazy(() => import('./pages/AgentPage.jsx'))
+const ProjectSelectionPage = lazy(() => import('./pages/ProjectSelectionPage.jsx'))
+
+function SelectedProjectApp() {
+    return sessionStorage.getItem('webnovel-writer.selected-project-root') ? <App /> : <Navigate to="/select" replace />
+}
 
 function LegacyWriterRedirect() {
     const location = useLocation()
@@ -35,7 +40,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <BrowserRouter>
             <Suspense fallback={<LoadingScreen />}>
                 <Routes>
-                    <Route path="/" element={<App />}>
+                    <Route path="/select" element={<ProjectSelectionPage />} />
+                    <Route path="/" element={<SelectedProjectApp />}>
                         <Route index element={<OverviewPage />} />
                         <Route path="writer" element={<LegacyWriterRedirect />} />
                         <Route path="agent" element={<AgentPage />} />

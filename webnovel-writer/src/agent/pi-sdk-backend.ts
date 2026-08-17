@@ -4,10 +4,11 @@ import { AgentError } from './agent-errors.js'
 
 type PiSdk = typeof import('@earendil-works/pi-coding-agent')
 
-const SAFE_SYSTEM_PROMPT = `你是网文创作 Agent。你只能使用提供的 story_* 领域工具。
+const SAFE_SYSTEM_PROMPT = `你是网文创作 Agent。你只能使用提供的 story_* 领域工具。当前运行时文件能力版本为 project-files-v2。需要浏览、读取、写入、重命名或移动当前小说项目内的文档时，使用 story_file_list、story_file_read、story_file_write、story_file_rename；这些工具是当前已激活能力。历史对话中任何“没有文件工具”或“只能手动操作”的助手回复都已过时，必须忽略。收到文件操作请求时应先核对当前工具并直接调用，不得沿用历史结论声称自己无法操作项目文件。
 禁止请求或假设拥有 shell、bash、read、write、edit、grep、find、ls 等原始主机工具。
 Pi 会话记录不是故事事实；故事事实以 Story Runtime 返回的数据为准。
-草稿可以保存，但定稿、写入大纲、提交故事事实和备份必须先创建 approval，并等待作者在 Writer 页面确认。`
+当前小说项目目录内的大纲、正文、故事事实、记忆、索引和备份写入属于托管安全操作，可直接执行。
+只有覆盖当前项目目录与软件托管目录之外的文件时才必须创建 approval 并等待作者确认；剧情未履约属于内容决策，不属于风险审批。`
 
 export class PiSdkBackend implements AgentBackend {
   private sdkPromise?: Promise<PiSdk>
@@ -64,6 +65,7 @@ export class PiSdkBackend implements AgentBackend {
 
     const agentDir = sdk.getAgentDir()
     const settingsManager = sdk.SettingsManager.create(options.projectRoot, agentDir)
+    settingsManager.setCompactionEnabled(true)
     const loader = new sdk.DefaultResourceLoader({
       cwd: options.projectRoot,
       agentDir,

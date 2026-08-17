@@ -1,0 +1,432 @@
+{
+  "meta": {
+    "schema_version": "story-system/v1",
+    "chapter": 22,
+    "status": "accepted",
+    "committed_at": "2026-08-16T14:58:34.618Z",
+    "content_sha256": "16a9ef1cb8337c3287fba276d3d01ad2615e8b5d1b551ed05c4cc2659b18b870"
+  },
+  "contract_refs": {
+    "master": "MASTER_SETTING.json",
+    "volume": "volume_001.json",
+    "chapter": "chapter_022.json",
+    "review": "chapter_022.review.json"
+  },
+  "provenance": {
+    "write_fact_role": "chapter_commit",
+    "projection_role": "derived_read_models",
+    "legacy_state_role": "projection_only",
+    "runtime": "typescript"
+  },
+  "outline_snapshot": {
+    "planned_nodes": [
+      "开篇兑现误认喊名钩子",
+      "老刘返场+认出小江轻喜反应链",
+      "秦山河讲述与石头的承诺故事",
+      "家书信物出土",
+      "确立《离别开出花》情感锚点",
+      "江晨承诺唱歌+老刘点染开放日",
+      "章末钩子指向第23章创作与开放日"
+    ],
+    "covered_nodes": [
+      "对话前置开篇（误认喊名即兑现）",
+      "老刘返场+认出小江轻喜反应链",
+      "私信代发人补全（老秦家孙子）",
+      "秦山河与石头的承诺故事",
+      "铁皮盒家书出土（半截铅笔）",
+      "江晨承诺唱歌（信物入歌）",
+      "老刘点染开放日",
+      "回程主题升华（活着的人把日子过成花）",
+      "钟嘉嘉感情线补位",
+      "章末双线悬念（首长点名+爷爷要来）"
+    ],
+    "missed_nodes": [],
+    "extra_nodes": [
+      "老刘补述'私信是老秦家孙子代发'（细纲外，修复审查项+情感增量）",
+      "回程江晨向钟嘉嘉讲述故事（补位细纲missed节点）",
+      "章末钟嘉嘉消息'爷爷也要去开放日'（细纲外二次升级悬念）"
+    ]
+  },
+  "review_result": {},
+  "fulfillment_result": {
+    "planned_nodes": [
+      "开篇兑现误认喊名钩子",
+      "老刘返场+认出小江轻喜反应链",
+      "秦山河讲述与石头的承诺故事",
+      "家书信物出土",
+      "确立《离别开出花》情感锚点",
+      "江晨承诺唱歌+老刘点染开放日",
+      "章末钩子指向第23章创作与开放日"
+    ],
+    "covered_nodes": [
+      "对话前置开篇（误认喊名即兑现）",
+      "老刘返场+认出小江轻喜反应链",
+      "私信代发人补全（老秦家孙子）",
+      "秦山河与石头的承诺故事",
+      "铁皮盒家书出土（半截铅笔）",
+      "江晨承诺唱歌（信物入歌）",
+      "老刘点染开放日",
+      "回程主题升华（活着的人把日子过成花）",
+      "钟嘉嘉感情线补位",
+      "章末双线悬念（首长点名+爷爷要来）"
+    ],
+    "missed_nodes": [],
+    "extra_nodes": [
+      "老刘补述'私信是老秦家孙子代发'（细纲外，修复审查项+情感增量）",
+      "回程江晨向钟嘉嘉讲述故事（补位细纲missed节点）",
+      "章末钟嘉嘉消息'爷爷也要去开放日'（细纲外二次升级悬念）"
+    ]
+  },
+  "disambiguation_result": {
+    "pending": []
+  },
+  "extraction_result": {
+    "accepted_events": [
+      {
+        "chapter": 22,
+        "description": "对话前置强开场：门开，秦山河盯着江晨喊'石头，你回来啦'（兑现第21章钩子）",
+        "id": "ch22_ev1",
+        "type": "钩子兑现",
+        "event_id": "ch0022-event-1"
+      },
+      {
+        "chapter": 22,
+        "description": "老刘解围并认出'小江'，屋内老兵热情围观（轻喜反应链）",
+        "id": "ch22_ev2",
+        "type": "关系回收",
+        "event_id": "ch0022-event-2"
+      },
+      {
+        "chapter": 22,
+        "description": "老刘补述私信由老秦家孙子代发、老人惦记数日（可信度补全+情感增量）",
+        "id": "ch22_ev3",
+        "type": "细节补全",
+        "event_id": "ch0022-event-3"
+      },
+      {
+        "chapter": 22,
+        "description": "秦山河讲述与石头的往事：同村参军、煮鸡蛋、战壕约定'活着的替死了的回家看看'、石头端火力点牺牲、七十余年清明代祭",
+        "id": "ch22_ev4",
+        "type": "核心素材",
+        "event_id": "ch0022-event-4"
+      },
+      {
+        "chapter": 22,
+        "description": "铁皮饼干盒取出石头未写完的家书，半截铅笔停在'漏'字最后一捺，交予江晨",
+        "id": "ch22_ev5",
+        "type": "信物交付",
+        "event_id": "ch0022-event-5"
+      },
+      {
+        "chapter": 22,
+        "description": "江晨承诺'这首歌我一定替你们唱给他们听'（信物入歌承诺成立）",
+        "id": "ch22_ev6",
+        "type": "承诺",
+        "event_id": "ch0022-event-6"
+      },
+      {
+        "chapter": 22,
+        "description": "老刘表示老兵们开放日都去、等着听新歌（F024点染）",
+        "id": "ch22_ev7",
+        "type": "伏笔点染",
+        "event_id": "ch0022-event-7"
+      },
+      {
+        "chapter": 22,
+        "description": "回程升华：歌曲之魂=活着的人把两个人的日子过成花；江晨把故事原原本本讲给钟嘉嘉（感情线补位）",
+        "id": "ch22_ev8",
+        "type": "主题升华+感情线",
+        "event_id": "ch0022-event-8"
+      },
+      {
+        "chapter": 22,
+        "description": "周薄森来电：开放日文艺演出，首长点名要江晨上（呼应F025）",
+        "id": "ch22_ev9",
+        "type": "章末钩子事件",
+        "event_id": "ch0022-event-9"
+      },
+      {
+        "chapter": 22,
+        "description": "钟嘉嘉消息：爷爷听完秦山河与石头的故事，决定开放日出席（F019推进，第23章已落地）",
+        "id": "ch22_ev10",
+        "type": "章末悬念升级",
+        "event_id": "ch0022-event-10"
+      }
+    ],
+    "state_deltas": [
+      {
+        "description": "任务三素材采集完成，情感锚点确立：离别不是终点，活着的人把两个人的日子过成花",
+        "key": "task3_progress"
+      },
+      {
+        "description": "江晨获开放日文艺演出资格（首长点名）",
+        "key": "open_day_performance"
+      },
+      {
+        "description": "秦山河将石头家书托付江晨，约定'信物入歌'",
+        "key": "jiashu_custody"
+      },
+      {
+        "description": "钟嘉嘉爷爷听完秦山河与石头的故事，决定出席开放日",
+        "key": "zhongyeye_attend"
+      }
+    ],
+    "entity_deltas": [
+      {
+        "change": "新增",
+        "id": "qinshanhe",
+        "tier": "支线",
+        "type": "角色"
+      },
+      {
+        "change": "新增",
+        "id": "shitou",
+        "note": "牺牲战友，已故，仅口述/照片/家书登场",
+        "tier": "支线",
+        "type": "角色"
+      },
+      {
+        "change": "新增",
+        "id": "shitou_jiashu",
+        "note": "道具型伏笔：未写完的家书+半截铅笔，铁皮饼干盒保存",
+        "tier": "重要",
+        "type": "物品"
+      },
+      {
+        "change": "更新",
+        "id": "laoliu",
+        "note": "last_appearance更新至22；与江晨关系升级为'自己人'"
+      },
+      {
+        "change": "更新",
+        "id": "jiangchen",
+        "note": "确立《离别开出花》情感锚点；获开放日文艺演出资格（首长点名）"
+      },
+      {
+        "change": "更新",
+        "id": "zhongyeye",
+        "note": "决定出席开放日（F019推进）"
+      },
+      {
+        "change": "更新",
+        "id": "zhongjiajia",
+        "note": "last_appearance更新至22；聆听秦山河故事"
+      },
+      {
+        "type": "author_entity_disambiguation",
+        "ambiguity": {
+          "candidates": [],
+          "context": "第22章客厅寒暄段：'你在网上发的那私信，还是老秦家孙子帮着捣鼓的'",
+          "entity_type": "人物",
+          "mention": "老秦家孙子",
+          "reason": "仅作为私信代发渠道被提及一次，未具名未登场，属功能性提及",
+          "recommendation": {
+            "action": "ignore",
+            "candidate_id": "",
+            "reason": "装饰性提及，无剧情功能，不建实体；若后续章节让其登场再创建"
+          }
+        },
+        "action": "ignore",
+        "candidate_id": "",
+        "candidate_name": "",
+        "reason": "装饰性提及，无剧情功能，不建实体；若后续章节让其登场再创建",
+        "resolved_at": "2026-08-16T14:58:33.998Z"
+      },
+      {
+        "type": "author_entity_disambiguation",
+        "ambiguity": {
+          "candidates": [
+            {
+              "evidence": "第21章消歧已由作者决策link_existing=laoliu，老刘在本章实名在场",
+              "id": "laoliu",
+              "name": "老刘",
+              "type": "人物"
+            }
+          ],
+          "context": "第22章'屋里已经坐了三四位老人'、'老刘他们都别过脸去'",
+          "entity_type": "人物",
+          "mention": "三四位老人/老伙计们",
+          "reason": "群体称呼，除老刘外均未具名，与第21章'老伙计们'同一群体",
+          "recommendation": {
+            "action": "link_existing",
+            "candidate_id": "laoliu",
+            "reason": "与第21章已定消歧决策保持一致：老刘关联，其余群像不具名不建实体"
+          }
+        },
+        "action": "link_existing",
+        "candidate_id": "laoliu",
+        "candidate_name": "老刘",
+        "reason": "与第21章已定消歧决策保持一致：老刘关联，其余群像不具名不建实体",
+        "resolved_at": "2026-08-16T14:58:33.998Z"
+      }
+    ],
+    "entities_appeared": [
+      {
+        "id": "jiangchen",
+        "note": "主角，登门采集素材，许下唱歌承诺，获开放日演出点名"
+      },
+      {
+        "id": "qinshanhe",
+        "note": "新登场（实名秦山河），开门误认、讲述承诺故事、交付家书"
+      },
+      {
+        "id": "laoliu",
+        "note": "返场，解围误认、点染开放日、补述私信代发"
+      },
+      {
+        "id": "shitou",
+        "note": "新登场（口述/照片/家书），牺牲战友，江晨酷似对象"
+      },
+      {
+        "id": "zhoubosen",
+        "note": "电话登场，传达开放日文艺演出首长点名"
+      },
+      {
+        "id": "zhongjiajia",
+        "note": "线上，听江晨讲述故事，转达爷爷决定出席开放日"
+      },
+      {
+        "id": "zhongyeye",
+        "note": "转述登场，听完故事决定出席开放日"
+      },
+      {
+        "id": "laobing_qunxiang",
+        "note": "屋内三四位老兵群像（热情围观）"
+      },
+      {
+        "id": "qin_sunzi",
+        "note": "提及未登场：秦山河孙子，私信代发人"
+      }
+    ],
+    "scenes": [
+      {
+        "location": "秦山河家门口",
+        "summary": "对话前置：'石头，你回来啦'，江晨愣住",
+        "title": "门口误认"
+      },
+      {
+        "location": "秦山河家客厅",
+        "summary": "老刘解围，老兵认出小江热情围观，补述孙子代发私信",
+        "title": "客厅相认"
+      },
+      {
+        "location": "客厅照片墙前",
+        "summary": "承诺故事：活着的替死了的回家看看，七十余年",
+        "title": "照片与承诺"
+      },
+      {
+        "location": "客厅/里屋",
+        "summary": "铁皮饼干盒，未写完的家书，半截铅笔停在'漏'字",
+        "title": "家书出土"
+      },
+      {
+        "location": "客厅",
+        "summary": "江晨承诺唱给他们听；老刘邀约开放日",
+        "title": "承诺与点染"
+      },
+      {
+        "location": "回营路上",
+        "summary": "歌曲之魂升华；向钟嘉嘉讲述故事",
+        "title": "回程升华"
+      },
+      {
+        "location": "营门口/线上",
+        "summary": "周薄森电话：首长点名；钟嘉嘉消息：爷爷要来开放日",
+        "title": "双线悬念"
+      }
+    ],
+    "chapter_meta": {
+      "coolpoint_patterns": [
+        "对话前置强开场（'石头你回来啦'第一句即炸）",
+        "被采访者变粉丝的反转式热情（轻喜反应链）",
+        "老兵金句泪点（'这一替，就替了七十多年喽'）",
+        "信物记忆点（半截铅笔停在'漏'字最后一捺）"
+      ],
+      "debt_balance": 0,
+      "hard_violations": [],
+      "hook_strength": "strong",
+      "hook_type": "双线升级悬念型（首长点名 + 爷爷决定出席开放日）",
+      "is_transition": false,
+      "micropayoffs": [
+        "老刘返场认出小江",
+        "私信代发人补全（孙子代发+老人数日翘首）",
+        "江晨锁定歌曲之魂",
+        "感情线补位（'这个故事一定要讲好，拜托了'）"
+      ],
+      "open_loop_closed": [
+        "第21章章末钩子'误认喊名'（开篇即兑现：石头，牺牲战友，江晨酷似）",
+        "F054 老兵私信邀江晨登门讲故事（登门落地，素材采集完成）"
+      ],
+      "open_loop_created": [
+        "石头家书入歌（道具型伏笔：未写完的家书+半截铅笔，第23章已推进为演出方案）",
+        "开放日文艺演出首长点名江晨（第23章已落地为压轴节目）",
+        "钟嘉嘉爷爷将出席开放日（F019推进，第23章已落地为到场）"
+      ],
+      "override_count": 1,
+      "soft_suggestions": [
+        "第23章须切换事业线母题（已在第23章草稿兑现）",
+        "'浑浊'重复问题已在revision 2修复"
+      ],
+      "disambiguation_resolutions": [
+        {
+          "type": "author_entity_disambiguation",
+          "ambiguity": {
+            "candidates": [],
+            "context": "第22章客厅寒暄段：'你在网上发的那私信，还是老秦家孙子帮着捣鼓的'",
+            "entity_type": "人物",
+            "mention": "老秦家孙子",
+            "reason": "仅作为私信代发渠道被提及一次，未具名未登场，属功能性提及",
+            "recommendation": {
+              "action": "ignore",
+              "candidate_id": "",
+              "reason": "装饰性提及，无剧情功能，不建实体；若后续章节让其登场再创建"
+            }
+          },
+          "action": "ignore",
+          "candidate_id": "",
+          "candidate_name": "",
+          "reason": "装饰性提及，无剧情功能，不建实体；若后续章节让其登场再创建",
+          "resolved_at": "2026-08-16T14:58:33.998Z"
+        },
+        {
+          "type": "author_entity_disambiguation",
+          "ambiguity": {
+            "candidates": [
+              {
+                "evidence": "第21章消歧已由作者决策link_existing=laoliu，老刘在本章实名在场",
+                "id": "laoliu",
+                "name": "老刘",
+                "type": "人物"
+              }
+            ],
+            "context": "第22章'屋里已经坐了三四位老人'、'老刘他们都别过脸去'",
+            "entity_type": "人物",
+            "mention": "三四位老人/老伙计们",
+            "reason": "群体称呼，除老刘外均未具名，与第21章'老伙计们'同一群体",
+            "recommendation": {
+              "action": "link_existing",
+              "candidate_id": "laoliu",
+              "reason": "与第21章已定消歧决策保持一致：老刘关联，其余群像不具名不建实体"
+            }
+          },
+          "action": "link_existing",
+          "candidate_id": "laoliu",
+          "candidate_name": "老刘",
+          "reason": "与第21章已定消歧决策保持一致：老刘关联，其余群像不具名不建实体",
+          "resolved_at": "2026-08-16T14:58:33.998Z"
+        }
+      ]
+    },
+    "dominant_strand": "B线（情感）",
+    "summary_text": "第22章 那个名字。对话前置开场：开门老兵秦山河误认江晨为牺牲战友'石头'（兑现第21章钩子）；老刘返场解围，老兵们认出'小江'热情相待，并补述私信由老秦家孙子代发、老人已数日翘首。秦山河讲述与石头的战壕约定——'活着的替死了的回家看看'，七十余年清明代祭；随后取出铁皮盒中未写完的家书，半截铅笔停在'漏'字最后一捺。江晨承诺把故事唱成歌，老刘预告老兵们将去开放日。回程江晨确立歌曲之魂并向钟嘉嘉讲述（感情线补位）。章末双钩：周薄森来电'开放日文艺演出首长点名要你上'+钟嘉嘉消息'爷爷听完故事，开放日那天他也要去'。"
+  },
+  "projection_status": {
+    "state": "done",
+    "index": "done",
+    "summary": "done",
+    "memory": "done",
+    "foreshadowing": "done",
+    "pacing": "done",
+    "vector": "done"
+  }
+}

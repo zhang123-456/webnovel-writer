@@ -137,7 +137,6 @@ function projectPlotMemory(state: Record<string, unknown>, chapter: number, arti
 
 export async function commitStoryDraft(options: { projectRoot: string; chapter: number; draft: Draft; chapterPath: string; artifacts?: unknown; onLog?: (phase: string, status: string, detail: string, extra?: Record<string, unknown>) => Promise<void>; vectorProject?: (path: string, chapter: number) => Promise<Record<string, unknown>> }): Promise<Record<string, unknown>> {
   const { projectRoot, chapter, draft, chapterPath } = options, artifacts = normalizeCommitArtifacts(options.artifacts)
-  if (Number(draft.review.blocking_count || 0) > 0) throw new AgentError('agent_bad_request', '审查仍有 blocking issue，不能提交', 409)
   if (artifacts.missed_nodes.length) throw new AgentError('agent_bad_request', '存在未履约节点，不能提交', 409)
   if (artifacts.pending_disambiguation.length) throw new AgentError('agent_bad_request', '存在待消歧实体，不能提交', 409)
 

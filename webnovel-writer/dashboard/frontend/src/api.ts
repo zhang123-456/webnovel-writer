@@ -107,20 +107,29 @@ export function subscribeSSE(onMessage: EventHandler, handlers: { onOpen?: () =>
     return () => eventSource.close()
 }
 
-export async function fetchWriterCapabilities() {
+export async function fetchWriterCapabilities(forceRefresh = false) {
+    if (forceRefresh) {
+        writerCsrfToken = ''
+        writerCapabilitiesPromise = null
+    }
     if (!writerCapabilitiesPromise) {
         writerCapabilitiesPromise = fetchJSON('/api/writer/capabilities').then(data => {
             writerCsrfToken = data.csrf_token || ''
             return data
+        }).catch(error => {
+            writerCapabilitiesPromise = null
+            throw error
         })
     }
     return writerCapabilitiesPromise
 }
 
 async function writerJSON(path: string, { method = 'GET', body }: { method?: string; body?: any } = {}) {
+    const normalizedMethod = method.toUpperCase()
+    if (normalizedMethod !== 'GET' && !writerCsrfToken) await fetchWriterCapabilities()
     const hasBody = body !== undefined
-    const response = await fetch(`${BASE}${path}`, {
-        method,
+    const request = () => fetch(`${BASE}${path}`, {
+        method: normalizedMethod,
         cache: 'no-store',
         credentials: 'same-origin',
         headers: {
@@ -129,13 +138,26 @@ async function writerJSON(path: string, { method = 'GET', body }: { method?: str
         },
         ...(hasBody ? { body: JSON.stringify(body) } : {}),
     })
+    let response = await request()
+    if (normalizedMethod !== 'GET' && response.status === 403) {
+        let invalidCsrf = false
+        try {
+            const payload = await response.clone().json()
+            invalidCsrf = String(payload?.detail || '').toLowerCase().includes('csrf token invalid')
+        } catch { /* keep original response */ }
+        if (invalidCsrf) {
+            await fetchWriterCapabilities(true)
+            response = await request()
+        }
+    }
     if (!response.ok) {
         let detail = `${response.status} ${response.statusText}`
+        let payload: any = null
         try {
-            const payload = await response.json()
+            payload = await response.json()
             detail = payload.detail || detail
         } catch { /* keep HTTP status */ }
-        throw new Error(detail)
+        throw Object.assign(new Error(detail), { status: response.status, payload })
     }
     return response.json()
 }
@@ -149,16 +171,25 @@ export const testWriterRagSettings = target => writerJSON('/api/writer/settings/
 export const startWriterWorkflow = body => writerJSON('/api/writer/workflows', { method: 'POST', body })
 export const fetchWriterWorkflow = id => writerJSON(`/api/writer/workflows/${id}`)
 export const fetchWriterWorkflows = (limit = 100) => writerJSON(`/api/writer/workflows?limit=${encodeURIComponent(limit)}`)
+export const deleteAwaitingWriterWorkflow = id => writerJSON(`/api/writer/workflows/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const fetchWriterChapters = () => writerJSON('/api/writer/chapters')
 export const writerWorkflowAction = (id, action, payload = {}) => writerJSON(`/api/writer/workflows/${id}/actions`, { method: 'POST', body: { action, payload } })
 export const fetchWriterDraft = chapter => writerJSON(`/api/writer/drafts/${chapter}`)
+export const fetchWriterFinalizePreview = chapter => writerJSON(`/api/writer/drafts/${chapter}/finalize-preview`)
 export const saveWriterDraft = (chapter, content, baseRevision) => writerJSON(`/api/writer/drafts/${chapter}`, { method: 'PUT', body: { content, base_revision: baseRevision } })
-export const finalizeWriterDraft = (chapter, expectedRevision) => writerJSON(`/api/writer/drafts/${chapter}/finalize`, { method: 'POST', body: { expected_revision: expectedRevision } })
+export const deleteWriterChapter = chapter => writerJSON(`/api/writer/drafts/${chapter}`, { method: 'DELETE' })
+export const finalizeWriterDraft = (chapter, expectedRevision, expectedManuscriptSha256, resolution: any = {}) => writerJSON(`/api/writer/drafts/${chapter}/finalize`, { method: 'POST', body: { expected_revision: expectedRevision, expected_manuscript_sha256: expectedManuscriptSha256, ...resolution } })
 export const fetchWriterUsage = () => writerJSON('/api/writer/usage')
+export const fetchNovelProjects = () => writerJSON('/api/writer/projects')
+export const activateNovelProject = project_root => writerJSON('/api/writer/projects/activate', { method: 'POST', body: { project_root } })
+export const fetchTrashedNovelProjects = () => writerJSON('/api/writer/projects/trash')
+export const moveNovelProjectToTrash = project_root => writerJSON('/api/writer/projects/trash', { method: 'POST', body: { project_root } })
+export const restoreTrashedNovelProject = id => writerJSON(`/api/writer/projects/trash/${encodeURIComponent(id)}/restore`, { method: 'POST', body: {} })
+export const purgeTrashedNovelProject = (id, confirmation) => writerJSON(`/api/writer/projects/trash/${encodeURIComponent(id)}/purge`, { method: 'POST', body: { confirmation } })
 export const inspectExistingNovelProject = project_root => writerJSON('/api/writer/projects/inspect', { method: 'POST', body: { project_root } })
-export const useExistingNovelProject = (project_root, repair = false) => writerJSON('/api/writer/projects/use', { method: 'POST', body: { project_root, repair } })
+export const useExistingNovelProject = (project_root, options = {}) => writerJSON('/api/writer/projects/use', { method: 'POST', body: { project_root, ...options } })
 
-export async function uploadNovelImport(files: File[], options: { workspace_root: string; title_hint?: string; mode?: 'files' | 'md-directory' }, onProgress?: (progress: { uploaded: number; total: number; bytes: number; totalBytes: number }) => void) {
+async function uploadWriterFiles(files: File[], mode: 'files' | 'md-directory' | 'project-directory', onProgress?: (progress: { uploaded: number; total: number; bytes: number; totalBytes: number }) => void): Promise<string> {
     if (!files.length) throw new Error('请先选择要导入的小说文件')
     await fetchWriterCapabilities()
     const ordered = [...files].sort((left, right) => {
@@ -180,7 +211,7 @@ export async function uploadNovelImport(files: File[], options: { workspace_root
             total: String(ordered.length),
             name: file.name,
             relative_path: relativePath,
-            import_mode: options.mode || 'files',
+            import_mode: mode,
         })
         const response = await fetch(`${BASE}/api/writer/imports/files?${query}`, {
             method: 'POST', credentials: 'same-origin', body: file,
@@ -197,10 +228,20 @@ export async function uploadNovelImport(files: File[], options: { workspace_root
         uploadedBytes += file.size
         onProgress?.({ uploaded: index + 1, total: ordered.length, bytes: uploadedBytes, totalBytes })
     }
+    return uploadId
+}
+
+export async function uploadNovelImport(files: File[], options: { workspace_root: string; title_hint?: string; mode?: 'files' | 'md-directory' }, onProgress?: (progress: { uploaded: number; total: number; bytes: number; totalBytes: number }) => void) {
+    const uploadId = await uploadWriterFiles(files, options.mode || 'files', onProgress)
     return writerJSON('/api/writer/imports/start', {
         method: 'POST',
         body: { upload_id: uploadId, workspace_root: options.workspace_root, title_hint: options.title_hint || '' },
     })
+}
+
+export async function uploadLegacyProjectDirectory(files: File[], options: { workspace_root: string; ignored_file_count?: number; system_markers?: string[] }, onProgress?: (progress: { uploaded: number; total: number; bytes: number; totalBytes: number }) => void) {
+    const uploadId = await uploadWriterFiles(files, 'project-directory', onProgress)
+    return writerJSON('/api/writer/projects/import-directory', { method: 'POST', body: { upload_id: uploadId, ...options } })
 }
 
 export const fetchAgentCapabilities = () => writerJSON('/api/agent/capabilities')
@@ -213,12 +254,13 @@ export const fetchAgentSession = id => writerJSON(`/api/agent/sessions/${id}`)
 export const deleteAgentSession = id => writerJSON(`/api/agent/sessions/${id}`, { method: 'DELETE' })
 export const sendAgentMessage = (id, message) => writerJSON(`/api/agent/sessions/${id}/messages`, { method: 'POST', body: { message } })
 export const setAgentSessionRag = (id, enabled) => writerJSON(`/api/agent/sessions/${id}/rag`, { method: 'PUT', body: { enabled } })
+export const setAgentSessionAutoApprove = (id, enabled) => writerJSON(`/api/agent/sessions/${id}/auto-approve`, { method: 'PUT', body: { enabled } })
 export const steerAgentSession = (id, message) => writerJSON(`/api/agent/sessions/${id}/steer`, { method: 'POST', body: { message } })
 export const followUpAgentSession = (id, message) => writerJSON(`/api/agent/sessions/${id}/follow-up`, { method: 'POST', body: { message } })
 export const abortAgentSession = id => writerJSON(`/api/agent/sessions/${id}/abort`, { method: 'POST', body: {} })
 export const compactAgentSession = id => writerJSON(`/api/agent/sessions/${id}/compact`, { method: 'POST', body: {} })
 export const fetchAgentApprovals = status => writerJSON(`/api/agent/approvals${status ? `?status=${encodeURIComponent(status)}` : ''}`)
-export const resolveAgentApproval = (id, action) => writerJSON(`/api/agent/approvals/${id}/actions`, { method: 'POST', body: { action } })
+export const resolveAgentApproval = (id, action, options: { missed_node_resolution?: 'accept_deviation' | 'defer_next_chapter'; resolution_reason?: string; disambiguation_resolutions?: Array<{ index: number; action: 'link_existing' | 'create_new' | 'ignore' | 'custom'; candidate_id?: string; candidate_name?: string; reason?: string }> } = {}) => writerJSON(`/api/agent/approvals/${id}/actions`, { method: 'POST', body: { action, ...options } })
 
 export function subscribeAgentEvents(id, onMessage, onError, onOpen) {
     const source = new EventSource(`${BASE}/api/agent/sessions/${encodeURIComponent(id)}/events`)

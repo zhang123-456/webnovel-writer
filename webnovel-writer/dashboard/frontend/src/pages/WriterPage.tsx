@@ -1,38 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ProjectDocumentEditor from '../components/ProjectDocumentEditor.js'
+import FinalizeDiffDialog from '../components/FinalizeDiffDialog.js'
+import WriterShortcuts, { type WriterShortcut } from '../components/WriterShortcuts.js'
 import {
     createAgentSession,
+    deleteAwaitingWriterWorkflow,
+    deleteWriterChapter,
     fetchAgentApprovals,
     fetchAgentPreferences,
     fetchAgentSessions,
+    fetchEnvStatus,
     fetchWriterCapabilities,
     fetchWriterChapters,
     fetchWriterDraft,
+    fetchWriterFinalizePreview,
     fetchWriterSettings,
     fetchWriterStyleProfile,
     fetchWriterUsage,
     fetchWriterWorkflow,
+    fetchWriterWorkflows,
     finalizeWriterDraft,
-    inspectExistingNovelProject,
     saveWriterDraft,
     saveWriterSettings,
     startWriterWorkflow,
     subscribeWriterEvents,
     testWriterRagSettings,
-    testWriterSettings,
     uploadNovelImport,
-    useExistingNovelProject,
+    uploadLegacyProjectDirectory,
     writerWorkflowAction,
 } from '../api.js'
 
 const EMPTY_SETTINGS = {
-    base_url: 'https://api.deepseek.com',
-    fast_model: 'deepseek-v4-flash',
-    deep_model: 'deepseek-v4-pro',
-    deep_model_thinking_enabled: true,
-    timeout_seconds: 180,
-    api_key: '',
     embedding_provider: 'modelscope',
     embedding_base_url: 'https://api-inference.modelscope.cn/v1',
     embedding_model: 'Qwen/Qwen3-Embedding-8B',
@@ -98,7 +97,8 @@ const NOVEL_LABELS = {
 
 const NOVEL_TEXTAREA_FIELDS = new Set(['one_liner', 'core_conflict', 'protagonist_desire', 'protagonist_flaw', 'golden_finger_cost', 'anti_trope', 'hard_constraints', 'opening_hook', 'antagonist_mirror', 'inspiration_source'])
 
-const editorCacheKey = chapter => `webnovel-writer.editor.chapter.${chapter}`
+const editorCacheKey = chapter => `webnovel-writer.editor.${sessionStorage.getItem('webnovel-writer.selected-project-root') || 'unselected'}.chapter.${chapter}`
+const workflowCacheKey = workspaceId => `webnovel-writer.workflow.active.${workspaceId}`
 
 function readEditorCache(chapter) {
     try {
@@ -117,11 +117,12 @@ function Notice({ kind = 'info', children }) {
     return children ? <div className={`writer-notice ${kind}`}>{children}</div> : null
 }
 
-export default function WriterPage({ embedded = false, initialTab = 'write' }: { embedded?: boolean; initialTab?: string }) {
-    const [searchParams] = useSearchParams()
+export default function WriterPage({ embedded = false, initialTab = 'write', selectionOnly = false, onAgentSessionChange }: { embedded?: boolean; initialTab?: string; selectionOnly?: boolean; onAgentSessionChange?: (sessionId: string) => void }) {
+    const [searchParams, setSearchParams] = useSearchParams()
     const navigate = useNavigate()
     const restoreWorkflowId = searchParams.get('restore') || ''
     const filePath = searchParams.get('file') || ''
+    const workspaceId = searchParams.get('workspace') || 'main'
     const [tab, setTab] = useState(initialTab)
     const [capabilities, setCapabilities] = useState(null)
     const [settings, setSettings] = useState<any>(EMPTY_SETTINGS)
@@ -129,23 +130,29 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
     const [chapter, setChapter] = useState(1)
     const [chapters, setChapters] = useState<any[]>([])
     const [chapterSearch, setChapterSearch] = useState('')
+    const [draftHistoryExpanded, setDraftHistoryExpanded] = useState(false)
+    const [writerHistory, setWriterHistory] = useState<any[]>([])
+    const [writerHistoryLoading, setWriterHistoryLoading] = useState(false)
+    const [writerHistoryError, setWriterHistoryError] = useState('')
     const [pendingApprovals, setPendingApprovals] = useState<any[]>([])
     const [instruction, setInstruction] = useState('按照章纲完成本章，强化开篇钩子和章末悬念。')
     const [draft, setDraft] = useState(null)
     const [editorContent, setEditorContent] = useState('')
     const [editorDirty, setEditorDirty] = useState(false)
-    const [selectedText, setSelectedText] = useState('')
+    const [pendingEditorJump, setPendingEditorJump] = useState<number | null>(null)
     const [selectionLength, setSelectionLength] = useState(0)
-    const [selectedRange, setSelectedRange] = useState({ start: 0, end: 0 })
-    const [chatMessage, setChatMessage] = useState('')
-    const [chatHistory, setChatHistory] = useState([])
-    const [chatStreaming, setChatStreaming] = useState('')
     const [workflow, setWorkflow] = useState(null)
     const [streamed, setStreamed] = useState('')
     const [usage, setUsage] = useState(null)
+    const [envStatus, setEnvStatus] = useState<any>(null)
     const [busy, setBusy] = useState(false)
     const [message, setMessage] = useState('')
     const [error, setError] = useState('')
+    const [finalizePreview, setFinalizePreview] = useState<any>(null)
+    const [finalizeGuidance, setFinalizeGuidance] = useState<any>(null)
+    const [disambiguationSelections, setDisambiguationSelections] = useState<Record<number, string>>({})
+    const [disambiguationCustomInputs, setDisambiguationCustomInputs] = useState<Record<number, string>>({})
+    const [disambiguationFinalizeConfirmed, setDisambiguationFinalizeConfirmed] = useState(false)
     const [plan, setPlan] = useState({ volume: 1, start: 1, end: 10, instruction: '规划第一卷主线、爽点循环和章末钩子。' })
     const [novel, setNovel] = useState({
         workspace_root: '', title: '', genre: '都市', target_chapters: 300, target_words: 900000,
@@ -161,19 +168,82 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
     const [importSelection, setImportSelection] = useState({ mode: 'files', scanned: 0, ignored: 0 })
     const [importTitleHint, setImportTitleHint] = useState('')
     const [importProgress, setImportProgress] = useState({ uploaded: 0, total: 0, bytes: 0, totalBytes: 0 })
-    const [existingProjectPath, setExistingProjectPath] = useState('')
+    const [existingProjectFiles, setExistingProjectFiles] = useState<File[]>([])
+    const [existingProjectSelection, setExistingProjectSelection] = useState(null)
     const [existingProjectReport, setExistingProjectReport] = useState(null)
-    const [showProjectIntegrity, setShowProjectIntegrity] = useState(false)
     const draftLoadSequence = useRef(0)
+    const chapterLoadSequence = useRef(0)
     const editorRef = useRef(null)
-    const chatWorkflowId = useRef('')
-    const completedChatIds = useRef(new Set())
     const completedInitIds = useRef(new Set())
+    const outlineHandoffIds = useRef(new Set<string>())
+    const previousFilePath = useRef(filePath)
+    const historySectionRef = useRef<HTMLElement | null>(null)
 
     useEffect(() => { setTab(initialTab) }, [initialTab])
 
+    useEffect(() => {
+        if (!workflow?.id) return
+        try {
+            sessionStorage.setItem(workflowCacheKey(workspaceId), JSON.stringify({
+                id: workflow.id,
+                project_root: workflow.project_root || capabilities?.project_root || '',
+            }))
+        } catch { /* storage quota/private mode */ }
+    }, [workflow?.id, workflow?.project_root, workspaceId, capabilities?.project_root])
+
+    useEffect(() => {
+        let cancelled = false
+        const restore = async () => {
+            let cached: { id?: string; project_root?: string } | null = null
+            try { cached = JSON.parse(sessionStorage.getItem(workflowCacheKey(workspaceId)) || 'null') }
+            catch { sessionStorage.removeItem(workflowCacheKey(workspaceId)) }
+            const currentCapabilities = await fetchWriterCapabilities()
+            let record: any = null
+            if (cached?.id && (!cached.project_root || cached.project_root === currentCapabilities.project_root)) {
+                try { record = await fetchWriterWorkflow(cached.id) } catch { /* fall through to active workflow lookup */ }
+            }
+            if (!record || ['completed', 'failed'].includes(record.status)) {
+                const records = await fetchWriterWorkflows(100)
+                record = records.find(item => ['queued', 'running', 'awaiting_user'].includes(item.status)) || record
+            }
+            if (cancelled || !record) return
+            setWorkflow(current => current?.id ? current : record)
+            if (!filePath && record.type === 'plan' && ['queued', 'running', 'awaiting_user'].includes(record.status)) setTab('plan')
+        }
+        restore().catch(() => {})
+        return () => { cancelled = true }
+    }, [workspaceId])
+
+    useEffect(() => {
+        const returnedFromFile = Boolean(previousFilePath.current) && !filePath
+        previousFilePath.current = filePath
+        if (filePath) {
+            setTab('write')
+            return
+        }
+        if (returnedFromFile && workflow?.type === 'plan' && ['queued', 'running', 'awaiting_user'].includes(workflow.status)) setTab('plan')
+    }, [filePath, workflow?.id, workflow?.status, workflow?.type])
+
     const loadUsage = useCallback(() => fetchWriterUsage().then(setUsage).catch(() => {}), [])
-    const loadChapters = useCallback(() => fetchWriterChapters().then(setChapters).catch(() => {}), [])
+    const loadWriterHistory = useCallback(async () => {
+        setWriterHistoryLoading(true)
+        try {
+            const records = await fetchWriterWorkflows(100)
+            setWriterHistory(records.filter(item => ['write', 'revise', 'review', 'chapter_delete_review'].includes(item.type)))
+            setWriterHistoryError('')
+        } catch (loadError) {
+            setWriterHistoryError(loadError instanceof Error ? loadError.message : String(loadError))
+        } finally {
+            setWriterHistoryLoading(false)
+        }
+    }, [])
+    const loadChapters = useCallback(async () => {
+        const sequence = ++chapterLoadSequence.current
+        try {
+            const loaded = await fetchWriterChapters()
+            if (sequence === chapterLoadSequence.current) setChapters(loaded)
+        } catch { /* keep the last successfully loaded directory */ }
+    }, [])
     const loadPendingApprovals = useCallback(() => fetchAgentApprovals('pending').then(setPendingApprovals).catch(() => {}), [])
     const loadDraft = useCallback(async value => {
         const sequence = ++draftLoadSequence.current
@@ -184,13 +254,12 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
             setDraft(loaded)
             if (cached && Number(cached.baseRevision) === Number(loaded.revision)) {
                 setEditorContent(cached.content)
-                setEditorDirty(true)
+                const hasActualChanges = cached.content !== (loaded.content || '')
+                setEditorDirty(hasActualChanges)
+                if (!hasActualChanges) sessionStorage.removeItem(editorCacheKey(value))
             } else {
                 setEditorContent(loaded.content || '')
-                // Published manuscripts are opened as revision-0 working copies.
-                // Mark them dirty so the author explicitly creates a protected draft
-                // before review/revise/finalize operations can run.
-                setEditorDirty(loaded.source === 'manuscript' && Boolean(loaded.content))
+                setEditorDirty(false)
             }
         } catch {
             if (sequence !== draftLoadSequence.current) return
@@ -228,16 +297,35 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
     }, [loadPendingApprovals])
 
     useEffect(() => {
+        if (tab !== 'write' || filePath) return undefined
+        const refreshWhenVisible = () => {
+            if (document.visibilityState === 'visible') {
+                loadChapters()
+                loadWriterHistory()
+            }
+        }
+        const timer = window.setInterval(refreshWhenVisible, 5000)
+        window.addEventListener('focus', refreshWhenVisible)
+        document.addEventListener('visibilitychange', refreshWhenVisible)
+        return () => {
+            window.clearInterval(timer)
+            window.removeEventListener('focus', refreshWhenVisible)
+            document.removeEventListener('visibilitychange', refreshWhenVisible)
+        }
+    }, [tab, filePath, loadChapters, loadWriterHistory])
+
+    useEffect(() => {
         fetchWriterCapabilities().then(value => {
             setCapabilities(value)
             setNovel(current => ({ ...current, workspace_root: current.workspace_root || value.workspace_root || '' }))
-            setExistingProjectPath(current => current || value.project_root || '')
         }).catch(err => setError(err.message))
         fetchWriterSettings().then(value => setSettings({ ...EMPTY_SETTINGS, ...value, api_key: '' })).catch(err => setError(err.message))
         fetchWriterStyleProfile().then(value => setStyleProfile({ ...EMPTY_STYLE_PROFILE, ...value })).catch(err => setError(err.message))
         loadDraft(chapter)
         loadChapters()
+        loadWriterHistory()
         loadUsage()
+        fetchEnvStatus().then(setEnvStatus).catch(() => {})
     }, [])
 
     useEffect(() => {
@@ -253,19 +341,8 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
                 loadDraft(restoredChapter)
             }
             if (record.type === 'chat') {
-                const previous = Array.isArray(request.payload?.history) ? request.payload.history : []
-                const restored = previous.map((item, index) => ({
-                    id: `${record.id}-history-${index}`,
-                    role: item.role || 'user',
-                    content: typeof item.content === 'string' ? item.content : JSON.stringify(item.content),
-                }))
-                if (request.instruction) restored.push({ id: `${record.id}-question`, role: 'user', content: request.instruction })
-                if (record.result?.reply) restored.push({ id: `${record.id}-reply`, role: 'assistant', content: record.result.reply })
-                completedChatIds.current.add(record.id)
-                chatWorkflowId.current = record.id
-                setChatHistory(restored)
-                setChatStreaming('')
                 setTab('write')
+                setMessage('这是旧版工作台内问答记录。当前问答已统一迁移到右侧 Pi Agent，会话数据仍保留在历史工作流中。')
             } else if (record.type === 'plan') setTab('plan')
             else if (record.type === 'style_learn' || record.type === 'style_discuss') navigate('/agent?view=style', { replace: true })
             else if (record.type === 'init' || record.type === 'init_discuss' || record.type === 'import_novel') setTab('new')
@@ -276,47 +353,31 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
     }, [restoreWorkflowId, loadDraft])
 
     useEffect(() => subscribeWriterEvents(event => {
+        if (event.type === 'workflow_deleted' && event.workflow_id === workflow?.id) {
+            sessionStorage.removeItem(workflowCacheKey(workspaceId))
+            setWorkflow(null)
+            loadPendingApprovals()
+            return
+        }
         if (event.type === 'text_delta' && event.workflow_id === workflow?.id) {
-            if (event.workflow_id === chatWorkflowId.current) {
-                setChatStreaming(current => current + event.delta)
-            } else {
-                setStreamed(current => current + event.delta)
-            }
+            setStreamed(current => current + event.delta)
         }
         if (event.type === 'workflow' && event.workflow?.id === workflow?.id) {
             setWorkflow(event.workflow)
-            if (event.workflow.type === 'chat' && event.workflow.status === 'completed'
-                && event.workflow.result?.reply && !completedChatIds.current.has(event.workflow.id)) {
-                completedChatIds.current.add(event.workflow.id)
-                setChatHistory(current => [...current, {
-                    role: 'assistant', content: event.workflow.result.reply, id: `${event.workflow.id}-reply`,
-                }])
-                setChatStreaming('')
-            }
             if (event.workflow.status === 'awaiting_user' || event.workflow.status === 'completed') {
                 loadDraft(chapter)
                 loadChapters()
+                loadWriterHistory()
                 loadUsage()
             }
         }
-    }), [workflow?.id, chapter, loadChapters, loadDraft, loadUsage])
+    }), [workflow?.id, workspaceId, chapter, loadChapters, loadDraft, loadPendingApprovals, loadUsage, loadWriterHistory])
 
     useEffect(() => {
         if (!workflow?.id || !['queued', 'running'].includes(workflow.status)) return undefined
         const timer = setInterval(() => fetchWriterWorkflow(workflow.id).then(setWorkflow).catch(() => {}), 1500)
         return () => clearInterval(timer)
     }, [workflow?.id, workflow?.status])
-
-    useEffect(() => {
-        if (workflow?.type !== 'chat' || workflow.status !== 'completed' || !workflow.result?.reply
-            || completedChatIds.current.has(workflow.id)) return
-        completedChatIds.current.add(workflow.id)
-        setChatHistory(current => [...current, {
-            role: 'assistant', content: workflow.result.reply, id: `${workflow.id}-reply`,
-        }])
-        setChatStreaming('')
-    }, [workflow])
-
 
     useEffect(() => {
         if (workflow?.type !== 'init_discuss' || workflow.status !== 'completed' || completedInitIds.current.has(workflow.id)) return
@@ -339,9 +400,20 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
     }, [workflow])
 
     useEffect(() => {
+        if (workflow?.type !== 'project_import_inspect' || workflow.status !== 'completed' || !workflow.result?.project_root) return
+        setExistingProjectReport(workflow.result)
+        setMessage(`项目已确认导入并初始化：${workflow.result.project_root}`)
+    }, [workflow])
+
+    useEffect(() => {
+        const sessionId = String(workflow?.result?.agent_session_id || '')
+        if (sessionId) onAgentSessionChange?.(sessionId)
+    }, [workflow?.result?.agent_session_id, onAgentSessionChange])
+
+    useEffect(() => {
         if (workflow?.type !== 'review_revise') return
-        if (workflow.status === 'completed') setMessage(`AI 已根据审查修改第 ${workflow.result?.draft?.chapter || chapter} 章，并完成新版本复审`)
-        if (workflow.status === 'awaiting_user' && workflow.stage === 're_review_failed') {
+        if (workflow.status === 'completed' && workflow.stage !== 're_review_failed') setMessage(`AI 已根据审查修改第 ${workflow.result?.draft?.chapter || chapter} 章，并完成新版本复审`)
+        if (workflow.stage === 're_review_failed') {
             setMessage('AI 改稿已经保存为新草稿，但自动复审失败，请检查正文后重新点击“深度审查”')
         }
     }, [workflow, chapter])
@@ -352,6 +424,51 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
         catch (err) { setError(err.message) }
         finally { setBusy(false) }
     }
+
+    const revealWorkflow = () => {
+        const next = new URLSearchParams(searchParams)
+        next.set('view', 'workbench')
+        next.delete('file')
+        next.delete('path')
+        setSearchParams(next, { replace: true })
+        if (workflow?.type === 'plan') setTab('plan')
+        else {
+            setTab('write')
+            const targetChapter = Number(workflow?.request?.chapter || workflow?.result?.chapter || 0)
+            if (targetChapter > 0 && targetChapter !== chapter) {
+                setChapter(targetChapter)
+                setStreamed('')
+                loadDraft(targetChapter)
+            }
+        }
+    }
+
+    useEffect(() => {
+        if (workflow?.stage !== 'chapter_outline_required' || outlineHandoffIds.current.has(workflow.id)) return
+        outlineHandoffIds.current.add(workflow.id)
+        const targetChapter = Number(workflow.result?.chapter || chapter)
+        const composerDraft = String(workflow.result?.suggested_prompt || `第 ${targetChapter} 章缺少细纲，请先讨论本章安排。\n\n[我的问题]\n`)
+        setTab('plan')
+        setPlan(current => ({
+            ...current,
+            start: targetChapter,
+            end: targetChapter,
+            instruction: `讨论并制定第 ${targetChapter} 章细纲：明确本章目标、冲突推进、出场人物、伏笔处理、爽点和章末钩子。`,
+        }))
+        setMessage(`第 ${targetChapter} 章没有对应细纲，已停止生成正文并转到细纲讨论。请在右侧 Pi Agent 补充你的问题后发送。`)
+        Promise.all([fetchAgentPreferences(), fetchAgentSessions()]).then(async ([preferences, sessions]) => {
+            const title = `细纲讨论·第${targetChapter}章`
+            const existing = sessions.find(item => item.title === title)
+            const hasModel = preferences.model_provider && preferences.model_id
+            const session = existing || await createAgentSession({
+                mode: 'agent', title, thinkingLevel: preferences.thinking_level || 'medium',
+                ...(hasModel ? { model: { provider: preferences.model_provider, modelId: preferences.model_id } } : {}),
+            })
+            sessionStorage.setItem(`webnovel-writer.agent.composer.${session.id}.${workspaceId}`, composerDraft)
+            navigate(`/agent?view=workbench&workspace=${encodeURIComponent(workspaceId)}&session=${encodeURIComponent(session.id)}`, { replace: true })
+            window.setTimeout(() => window.dispatchEvent(new CustomEvent('webnovel-agent-handoff', { detail: { sessionId: session.id, input: composerDraft } })), 0)
+        }).catch(err => setError(`正文已停止，但准备细纲讨论会话失败：${err.message}`))
+    }, [workflow, chapter, navigate, workspaceId])
 
     const saveDraft = async () => {
         setBusy(true); setError('')
@@ -367,46 +484,117 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
         finally { setBusy(false) }
     }
 
+    const confirmChapterDeletion = async () => {
+        if (!editorContent.trim()) { setError(`第 ${chapter} 章当前没有可删除的正文`); return }
+        if (editorDirty) { setError('正文有未保存修改，请先保存或放弃修改后再删除'); return }
+        const confirmed = window.confirm(
+            `确定删除第 ${chapter} 章正文吗？\n\n系统会先备份正文、草稿、审查结果和章节索引，再执行删除。此操作不会调用 Agent 评估。`,
+        )
+        if (!confirmed) return
+        setBusy(true); setError(''); setMessage('')
+        try {
+            const result = await deleteWriterChapter(chapter)
+            sessionStorage.removeItem(editorCacheKey(chapter))
+            setDraft(null)
+            setEditorContent('')
+            setEditorDirty(false)
+            setSelectionLength(0)
+            setWorkflow(null)
+            await loadChapters()
+            setMessage(`第 ${chapter} 章正文已删除，备份位于 ${result.backup_path}`)
+        } catch (err) { setError(err.message) }
+        finally { setBusy(false) }
+    }
+
     const changeChapter = value => {
-        if (editorDirty && !window.confirm('当前章节有未保存修改，确定放弃并切换章节吗？')) return
+        if (editorDirty && !window.confirm('当前章节有未保存修改，确定放弃并切换章节吗？')) return false
         sessionStorage.removeItem(editorCacheKey(chapter))
         setEditorDirty(false)
         setChapter(value)
         setStreamed('')
-        setSelectedText('')
-        setSelectedRange({ start: 0, end: 0 })
         setSelectionLength(0)
+        setFinalizePreview(null)
+        setFinalizeGuidance(null)
         loadDraft(value)
+        return true
     }
 
-    const quoteSelection = () => {
-        const editor = editorRef.current
-        if (!editor || editor.selectionEnd <= editor.selectionStart) {
-            setError('请先在正文编辑器中选择一段或多行文字')
-            return
-        }
-        const quoted = editor.value.slice(editor.selectionStart, editor.selectionEnd).trim()
-        if (!quoted) {
-            setError('选择内容为空')
-            return
-        }
-        setSelectedText(quoted)
-        setSelectedRange({ start: editor.selectionStart, end: editor.selectionEnd })
-        setError('')
-        setMessage(`已引用 ${quoted.length} 个字符，可以继续输入问题后发送`)
+    const revealChapterEditor = (targetChapter: number) => {
+        setTab('write')
+        setPendingEditorJump(targetChapter)
+        const next = new URLSearchParams(searchParams)
+        next.set('view', 'workbench')
+        next.delete('file')
+        next.delete('path')
+        next.delete('restore')
+        setSearchParams(next, { replace: true })
+    }
+
+    const goToChapterBody = (targetChapter: number) => {
+        if (!changeChapter(targetChapter)) return
+        setInstruction(`按照第 ${targetChapter} 章细纲完成正文，严格履约细纲节点，并强化开篇钩子和章末悬念。`)
+        revealChapterEditor(targetChapter)
+        setMessage(`第 ${targetChapter} 章细纲已写入，现在可以生成正文。`)
+    }
+
+    useEffect(() => {
+        if (pendingEditorJump !== chapter || filePath || tab !== 'write') return
+        const frame = window.requestAnimationFrame(() => {
+            editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            editorRef.current?.focus({ preventScroll: true })
+            setPendingEditorJump(null)
+        })
+        return () => window.cancelAnimationFrame(frame)
+    }, [pendingEditorJump, chapter, filePath, tab])
+
+    const createChapterOutline = async (targetChapter: number, requestedInstruction = '') => {
+        const outlineInstruction = requestedInstruction || `为第 ${targetChapter} 章快速创建可执行细纲，明确本章目标、核心冲突、出场人物、伏笔处理、爽点和章末钩子，不要生成正文。`
+        setPlan(current => ({ ...current, start: targetChapter, end: targetChapter, instruction: outlineInstruction }))
+        setTab('plan')
+        const next = new URLSearchParams(searchParams)
+        next.set('view', 'workbench')
+        next.delete('file')
+        next.delete('path')
+        setSearchParams(next, { replace: true })
+        await run({ type: 'plan', volume: plan.volume, instruction: outlineInstruction, payload: { start_chapter: targetChapter, end_chapter: targetChapter } })
+    }
+
+    const executeShortcut = async (shortcut: WriterShortcut) => {
+        const nextChapter = Math.max(chapter, ...chapters.map(item => Number(item.chapter) || 0)) + 1
+        const prompt = shortcut.prompt
+            .replaceAll('{chapter}', String(chapter))
+            .replaceAll('{nextChapter}', String(nextChapter))
+        setBusy(true); setError(''); setMessage('正在准备 Agent 输入框…')
+        try {
+            const [preferences, sessions] = await Promise.all([fetchAgentPreferences(), fetchAgentSessions()])
+            const existing = sessions[0]
+            const hasModel = preferences.model_provider && preferences.model_id
+            const session = existing || await createAgentSession({
+                mode: 'agent', title: '创作主会话', thinkingLevel: preferences.thinking_level || 'medium',
+                ...(hasModel ? { model: { provider: preferences.model_provider, modelId: preferences.model_id } } : {}),
+            })
+            const composerDraft = prompt || `请协助处理第 ${chapter} 章。`
+            const composerKey = `webnovel-writer.agent.composer.${session.id}.${workspaceId}`
+            const referenceKey = `webnovel-writer.agent.reference.${session.id}`
+            sessionStorage.removeItem(composerKey)
+            sessionStorage.removeItem(referenceKey)
+            sessionStorage.setItem(composerKey, composerDraft)
+            sessionStorage.setItem(`webnovel-writer.agent.active-session.${workspaceId}`, session.id)
+            window.dispatchEvent(new CustomEvent('webnovel-agent-handoff', { detail: { sessionId: session.id, input: '' } }))
+            window.dispatchEvent(new CustomEvent('webnovel-agent-handoff', { detail: { sessionId: session.id, input: composerDraft } }))
+            navigate(`/agent?view=workbench&workspace=${encodeURIComponent(workspaceId)}&session=${encodeURIComponent(session.id)}`, { replace: true })
+            setMessage(`快捷方式“${shortcut.name}”已覆盖预填到 Pi Agent，请确认后手动发送`)
+        } catch (err) { setError(err.message); setMessage('') }
+        finally { setBusy(false) }
     }
 
     const discussSelectionInAgent = async () => {
         const editor = editorRef.current
         const hasLiveSelection = editor && editor.selectionEnd > editor.selectionStart
-        const discussionText = hasLiveSelection
-            ? editor.value.slice(editor.selectionStart, editor.selectionEnd).trim()
-            : selectedText
-        const discussionRange = hasLiveSelection
-            ? { start: editor.selectionStart, end: editor.selectionEnd }
-            : selectedRange
+        const discussionText = hasLiveSelection ? editor.value.slice(editor.selectionStart, editor.selectionEnd).trim() : ''
+        const discussionRange = hasLiveSelection ? { start: editor.selectionStart, end: editor.selectionEnd } : { start: 0, end: 0 }
         if (!discussionText) {
-            setError('请先在正文编辑器中选择并引用一段文字')
+            setError('请先在正文编辑器中选择一段文字，再进入 Agent 深聊')
             return
         }
         setBusy(true); setError(''); setMessage('正在准备选段讨论会话…')
@@ -424,8 +612,8 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
             const contextStart = Math.max(0, discussionRange.start - 800)
             const contextEnd = Math.min(editorContent.length, discussionRange.end + 800)
             const nearbyContext = editorContent.slice(contextStart, contextEnd)
-            const composerDraft = `[引用位置] 第 ${chapter} 章 · 字符 ${discussionRange.start}-${discussionRange.end}\n\n[我的问题]\n${chatMessage.trim()}`
-            sessionStorage.setItem(`webnovel-writer.agent.composer.${session.id}`, composerDraft)
+            const composerDraft = `[引用位置] 第 ${chapter} 章 · 字符 ${discussionRange.start}-${discussionRange.end}\n\n[我的问题]\n`
+            sessionStorage.setItem(`webnovel-writer.agent.composer.${session.id}.${workspaceId}`, composerDraft)
             sessionStorage.setItem(`webnovel-writer.agent.reference.${session.id}`, JSON.stringify({
                 chapter,
                 start: discussionRange.start,
@@ -434,39 +622,9 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
                 nearbyContext: nearbyContext.slice(0, 5_000),
                 styleProfile,
             }))
-            setChatMessage('')
-            navigate(`/agent?view=sessions&session=${encodeURIComponent(session.id)}`)
+            window.dispatchEvent(new CustomEvent('webnovel-agent-handoff', { detail: { sessionId: session.id, input: composerDraft } }))
+            navigate(`/agent?view=workbench&workspace=${encodeURIComponent(workspaceId)}&session=${encodeURIComponent(session.id)}`)
         } catch (err) { setError(err.message); setMessage('') }
-        finally { setBusy(false) }
-    }
-
-    const sendChat = async () => {
-        const question = chatMessage.trim()
-        if (!question && !selectedText) return
-        setBusy(true); setError(''); setMessage(''); setChatStreaming('')
-        const userEntry = {
-            role: 'user', content: question || '请分析引用内容并给出具体建议。',
-            selected_text: selectedText,
-            history_content: selectedText
-                ? `[引用正文]\n${selectedText}\n\n[作者消息]\n${question || '请分析引用内容并给出具体建议。'}`
-                : question,
-            id: `user-${Date.now()}`,
-        }
-        const historyPayload = chatHistory.slice(-8).map(item => ({
-            role: item.role, content: item.history_content || item.content,
-        }))
-        setChatHistory(current => [...current, userEntry])
-        try {
-            const record = await startWriterWorkflow({
-                type: 'chat', execution_mode: 'agent', chapter, instruction: question,
-                payload: { selected_text: selectedText, history: historyPayload },
-            })
-            chatWorkflowId.current = record.id
-            setWorkflow(record)
-            setChatMessage('')
-            setSelectedText('')
-            setSelectionLength(0)
-        } catch (err) { setError(err.message) }
         finally { setBusy(false) }
     }
 
@@ -527,40 +685,166 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
         setMessage(markdownFiles.length ? `目录扫描完成：找到 ${markdownFiles.length} 个 .md 文件，忽略 ${scanned.length - markdownFiles.length} 个其他文件` : '')
     }
 
-    const detectExistingProject = async () => {
-        if (!existingProjectPath.trim()) return
-        setBusy(true); setError(''); setMessage(''); setExistingProjectReport(null); setShowProjectIntegrity(false)
-        try {
-            const report = await inspectExistingNovelProject(existingProjectPath.trim())
-            setExistingProjectReport(report)
-            setMessage(report.recognized ? `已识别项目：${report.title}` : '目录存在，但没有识别到小说项目结构')
-        } catch (err) { setError(err.message) }
-        finally { setBusy(false) }
+    const selectExistingProjectDirectory = (fileList: FileList | null) => {
+        const scanned = Array.from(fileList || [])
+        const markdownFiles = scanned.filter(file => /\.md$/i.test(file.name))
+        const allPaths = scanned.map(file => (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name)
+        const paths = markdownFiles.map(file => (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name)
+        const firstParts = paths[0]?.replaceAll('\\', '/').split('/').filter(Boolean) || []
+        const rootName = firstParts.length > 1 ? firstParts[0] : ''
+        const count = directory => paths.filter(path => path.replaceAll('\\', '/').split('/').filter(Boolean)[1] === directory).length
+        const selection = {
+            title: rootName,
+            scanned: scanned.length,
+            ignored: scanned.length - markdownFiles.length,
+            manuscripts: count('正文'),
+            outlines: count('大纲'),
+            settings: count('设定') + count('设定集'),
+            tracking: count('追踪'),
+            systemMarkers: allPaths.filter(path => /(?:^|\/)(?:\.webnovel\/(?:state\.json|index\.db)|\.story-system\/MASTER_SETTING\.json)$/i.test(path.replaceAll('\\', '/'))),
+        }
+        setExistingProjectFiles(markdownFiles)
+        setExistingProjectSelection(selection)
+        setExistingProjectReport(null)
+        setError(selection.manuscripts > 0 ? '' : '所选目录中没有找到“正文”子目录及 Markdown 章节')
+        setMessage(markdownFiles.length ? `前端已读取 ${markdownFiles.length} 个 Markdown 文件；后端尚未写入任何内容。` : '')
     }
 
-    const connectExistingProject = async repair => {
-        if (!existingProjectReport?.valid_project) return
+    const uploadExistingProjectDirectory = async () => {
+        if (!existingProjectFiles.length || !existingProjectSelection?.manuscripts) return
         setBusy(true); setError(''); setMessage('')
+        setImportProgress({ uploaded: 0, total: existingProjectFiles.length, bytes: 0, totalBytes: existingProjectFiles.reduce((sum, file) => sum + file.size, 0) })
         try {
-            const report = await useExistingNovelProject(existingProjectReport.project_root, repair)
-            setExistingProjectReport(report)
-            setShowProjectIntegrity(true)
-            const backupNotice = report.backup_path ? `；完整备份：${report.backup_path}` : ''
-            setMessage(report.active
-                ? `项目 ${report.title} 已接入当前系统，所有看板可以直接使用${backupNotice}`
-                : `项目 ${report.title} 已登记；切换到该项目需要重新启动服务：${report.restart_command}${backupNotice}`)
+            const record = await uploadLegacyProjectDirectory(existingProjectFiles, {
+                workspace_root: novel.workspace_root,
+                ignored_file_count: existingProjectSelection.ignored,
+                system_markers: existingProjectSelection.systemMarkers,
+            }, setImportProgress)
+            setWorkflow(record)
+            setMessage('目录结构已保存到后端临时区，Pi Agent 正在进行最小化项目检查')
         } catch (err) { setError(err.message) }
         finally { setBusy(false) }
     }
 
-    const finalize = async () => {
+    const openFinalizePreview = async () => {
         if (!draft) return
         setBusy(true); setError(''); setMessage('')
         try {
-            const result = await finalizeWriterDraft(chapter, draft.revision)
-            setMessage(`第 ${chapter} 章已定稿：${result.commit_status}；备份 ${result.backup_ok ? '完成' : '未完成'}`)
-            loadUsage()
+            setFinalizePreview(await fetchWriterFinalizePreview(chapter))
         } catch (err) { setError(err.message) }
+        finally { setBusy(false) }
+    }
+
+    const finishFinalize = async (preview, resolution: any = {}) => {
+        const result = await finalizeWriterDraft(chapter, preview.revision, preview.before?.sha256 ?? null, {
+            review_override: !reviewIsCurrent || Number(review?.blocking_count || 0) > 0,
+            ...resolution,
+        })
+        setFinalizePreview(null)
+        setFinalizeGuidance(null)
+        setMessage(`第 ${chapter} 章已定稿并写入文件：${result.chapter_file || `正文/第${String(chapter).padStart(4, '0')}章.md`}；备份 ${result.backup_ok ? '完成' : '未完成'}`)
+        window.dispatchEvent(new CustomEvent('webnovel-files-changed', { detail: { chapter, path: result.chapter_file || '' } }))
+        await Promise.all([loadDraft(chapter), loadChapters(), loadUsage()])
+    }
+
+    const handleFinalizeError = err => {
+        if (err?.payload?.error === 'finalize_disambiguation_required') {
+            const defaults = Object.fromEntries((err.payload.ambiguities || []).map(item => [item.index, item.recommendation?.value || item.choices?.[0]?.value || 'ignore:']))
+            setFinalizePreview(null)
+            setFinalizeGuidance(err.payload)
+            setDisambiguationSelections(defaults)
+            setDisambiguationCustomInputs({})
+            setDisambiguationFinalizeConfirmed(false)
+            setError('')
+            setMessage('Pi Agent 发现实体称呼无法唯一匹配。请查看具体原因并逐项确认，确认后会继续定稿。')
+            return
+        }
+        if (err?.payload?.error !== 'finalize_unfulfilled_nodes') {
+            setError(err.message)
+            return
+        }
+        setFinalizePreview(null)
+        setFinalizeGuidance(err.payload)
+        setError('')
+        setMessage('Pi Agent 发现章纲节点尚未履约，请查看原因并选择处理方式。')
+    }
+
+    const resolveFinalizeGuidance = async action => {
+        if (!finalizeGuidance) return
+        if (action === 'revise_current') {
+            const nodes = (finalizeGuidance.missed_nodes || []).map(item => `- ${typeof item === 'string' ? item : JSON.stringify(item)}`).join('\n')
+            const composerDraft = `第 ${chapter} 章定稿时发现以下章纲节点没有履约：\n${nodes}\n\n请先结合现有正文讨论应如何补写，不要立即改动文件。\n\n[我的要求]\n`
+            sessionStorage.setItem(`webnovel-writer.agent.composer.${finalizeGuidance.agent_session_id}.${workspaceId}`, composerDraft)
+            window.dispatchEvent(new CustomEvent('webnovel-agent-handoff', { detail: { sessionId: finalizeGuidance.agent_session_id, input: composerDraft } }))
+            navigate(`/agent?view=workbench&workspace=${encodeURIComponent(workspaceId)}&session=${encodeURIComponent(finalizeGuidance.agent_session_id)}`)
+            return
+        }
+        const choice = (finalizeGuidance.choices || []).find(item => item.action === action)
+        if (!window.confirm(`确认选择“${choice?.label || action}”吗？\n\n${choice?.effect || '系统会记录你的选择并继续定稿。'}`)) return
+        setBusy(true); setError(''); setMessage('正在记录处理选择并继续定稿…')
+        try {
+            await finishFinalize({ revision: finalizeGuidance.expected_revision, before: { sha256: finalizeGuidance.expected_manuscript_sha256 } }, {
+                approval_id: finalizeGuidance.approval_id,
+                missed_node_resolution: action,
+                resolution_reason: finalizeGuidance.ai_recommendation?.reason || '',
+                disambiguation_resolutions: finalizeGuidance.disambiguation_resolutions || [],
+            })
+        } catch (err) { handleFinalizeError(err) }
+        finally { setBusy(false) }
+    }
+
+    const resolveDisambiguationGuidance = async () => {
+        if (!finalizeGuidance || finalizeGuidance.error !== 'finalize_disambiguation_required') return
+        const resolutions = (finalizeGuidance.ambiguities || []).map(item => {
+            const value = disambiguationSelections[item.index] || item.recommendation?.value || item.choices?.[0]?.value || 'ignore:'
+            const choice = (item.choices || []).find(candidate => candidate.value === value) || {}
+            const [action, candidateId = ''] = value.split(':', 2)
+            const customReason = (disambiguationCustomInputs[item.index] || '').trim()
+            return {
+                index: item.index,
+                action,
+                candidate_id: candidateId,
+                candidate_name: choice.candidate_name || '',
+                reason: action === 'custom' ? customReason : value === item.recommendation?.value ? item.recommendation?.reason : choice.reason,
+            }
+        })
+        if (!disambiguationFinalizeConfirmed) { setError('请先勾选“我已确认以上选择，并批准本次定稿”'); return }
+        if (resolutions.some(item => item.action === 'custom' && !item.reason)) { setError('选择“其他”时必须填写自定义判断'); return }
+        if (!window.confirm(`确认提交 ${resolutions.length} 项实体消歧选择并继续定稿吗？\n\n这些决定会写入章节记忆和审计记录。`)) return
+        setBusy(true); setError(''); setMessage('正在记录实体消歧选择并继续定稿…')
+        try {
+            await finishFinalize({ revision: finalizeGuidance.expected_revision, before: { sha256: finalizeGuidance.expected_manuscript_sha256 } }, {
+                approval_id: finalizeGuidance.approval_id,
+                disambiguation_resolutions: resolutions,
+                missed_node_resolution: finalizeGuidance.missed_node_resolution || undefined,
+                resolution_reason: finalizeGuidance.resolution_reason || '',
+            })
+        } catch (err) { handleFinalizeError(err) }
+        finally { setBusy(false) }
+    }
+
+    const directFinalize = async () => {
+        if (!draft) return
+        const reviewWarning = !reviewIsCurrent
+            ? '\n\n当前草稿尚未完成有效的深度审查。建议先审查；如果继续，系统会记录本次主动跳过。'
+            : Number(review?.blocking_count || 0) > 0
+                ? `\n\n深度审查仍有 ${review.blocking_count} 个阻断级问题。建议先修复；如果继续，系统会记录本次主动跳过。`
+                : ''
+        if (!window.confirm(`确认直接定稿第 ${chapter} 章吗？\n\n本次将跳过差异预览，但仍会校验草稿版本、备份现有正文并更新记忆与索引。${reviewWarning}`)) return
+        setBusy(true); setError(''); setMessage('')
+        try {
+            const preview = await fetchWriterFinalizePreview(chapter)
+            await finishFinalize(preview)
+        } catch (err) { handleFinalizeError(err) }
+        finally { setBusy(false) }
+    }
+
+    const confirmFinalize = async () => {
+        if (!finalizePreview) return
+        setBusy(true); setError(''); setMessage('')
+        try {
+            await finishFinalize(finalizePreview)
+        } catch (err) { handleFinalizeError(err) }
         finally { setBusy(false) }
     }
 
@@ -572,15 +856,91 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
         finally { setBusy(false) }
     }
 
+    const deleteAwaitingWorkflow = async () => {
+        if (!workflow || workflow.status !== 'awaiting_user') return
+        const label = workflow.type === 'plan' ? '大纲确认任务' : workflowChapter > 0 ? `第 ${workflowChapter} 章等待任务` : '当前等待任务'
+        if (!window.confirm(`确认删除“${label}”吗？\n\n关联审批会同时作废，已生成但尚未确认的内容不会写入项目。`)) return
+        setBusy(true); setError(''); setMessage('')
+        try {
+            await deleteAwaitingWriterWorkflow(workflow.id)
+            sessionStorage.removeItem(workflowCacheKey(workspaceId))
+            setWorkflow(null)
+            await loadPendingApprovals()
+            setMessage(`${label}已删除，可以重新发起任务。`)
+        } catch (err) { setError(err.message) }
+        finally { setBusy(false) }
+    }
+
+    const deleteHistoryRecord = async item => {
+        if (['queued', 'running'].includes(item.status)) { setError('任务仍在处理中，暂时不能删除历史记录'); return }
+        const historyChapter = Number(item.request?.chapter || item.result?.chapter || 0)
+        const label = `${historyChapter > 0 ? `第 ${historyChapter} 章` : '章节任务'}历史记录`
+        if (!window.confirm(`确定删除“${label}”吗？\n\n只删除任务历史记录，不会删除正文、草稿或 Agent 会话。`)) return
+        setBusy(true); setError(''); setMessage('')
+        try {
+            await deleteAwaitingWriterWorkflow(item.id)
+            if (workflow?.id === item.id) setWorkflow(null)
+            await loadWriterHistory()
+            setMessage(`${label}已删除`)
+        } catch (err) { setError(err.message) }
+        finally { setBusy(false) }
+    }
+
+    const goToWorkbenchHome = async () => {
+        const next = new URLSearchParams(searchParams)
+        next.set('view', 'workbench')
+        next.delete('file')
+        next.delete('restore')
+        setTab('write')
+        setChapterSearch('')
+        setDraftHistoryExpanded(true)
+        setSearchParams(next, { replace: true })
+        await Promise.all([loadWriterHistory(), loadChapters()])
+        setMessage('已返回工作台主页并刷新历史处理记录')
+        window.requestAnimationFrame(() => historySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+    }
+
     const cacheRate = useMemo(() => `${((usage?.recent_median_hit_rate || 0) * 100).toFixed(1)}%`, [usage])
+    const pendingDraftChapters = useMemo(() => chapters.filter(item => item.has_unfinalized_draft), [chapters])
     const visibleChapters = useMemo(() => {
         const keyword = chapterSearch.trim().toLowerCase()
-        if (!keyword) return chapters
-        return chapters.filter(item => String(item.chapter).includes(keyword) || String(item.title || '').toLowerCase().includes(keyword))
-    }, [chapters, chapterSearch])
+        if (!keyword) return pendingDraftChapters
+        return pendingDraftChapters.filter(item => String(item.chapter).includes(keyword) || String(item.title || '').toLowerCase().includes(keyword))
+    }, [pendingDraftChapters, chapterSearch])
+    const visibleWriterHistory = useMemo(() => {
+        const keyword = chapterSearch.trim().toLowerCase()
+        if (!keyword) return writerHistory
+        return writerHistory.filter(item => {
+            const historyChapter = Number(item.request?.chapter || item.result?.chapter || 0)
+            return String(historyChapter || '').includes(keyword) || String(item.type || '').toLowerCase().includes(keyword)
+        })
+    }, [writerHistory, chapterSearch])
     const review = draft?.review || workflow?.result?.review || {}
     const currentReviewIssues = Array.isArray(review.issues) ? review.issues : []
     const reviewIsCurrent = Boolean(draft?.reviewed_sha256 && draft.reviewed_sha256 === draft.sha256)
+    const workflowChapter = Number(workflow?.request?.chapter || workflow?.result?.chapter || 0)
+    const workflowActive = Boolean(workflow && ['queued', 'running', 'awaiting_user'].includes(workflow.status))
+    const workflowDisplaced = Boolean(workflow && (
+        filePath
+        || (workflow.type === 'plan' && tab !== 'plan')
+        || (workflowChapter > 0 && workflowChapter !== chapter)
+    ))
+    const aiEditingCurrentChapter = Boolean(
+        workflow?.status === 'running'
+        && ['write', 'revise'].includes(workflow.type)
+        && workflowChapter === chapter,
+    )
+    const manuscriptNeedsDraft = draft?.source === 'manuscript' && Number(draft?.revision || 0) === 0 && Boolean(editorContent)
+    const hasPersistedDraft = Number(draft?.revision || 0) > 0 && draft?.source !== 'manuscript'
+    const hasChapterOutline = Boolean(draft?.has_outline)
+    const nextWritableChapter = Number(draft?.next_writable_chapter || 1)
+    const canGenerateCurrentChapter = hasChapterOutline && chapter === nextWritableChapter
+    const currentChapterAlreadyWritten = Boolean(editorContent.trim()) && chapter < nextWritableChapter
+    const currentChapterSkipsAhead = chapter > nextWritableChapter
+    const planStartChapter = Number(workflow?.request?.payload?.start_chapter || 0)
+    const planEndChapter = Number(workflow?.request?.payload?.end_chapter || 0)
+    const completedSingleChapterPlan = Boolean(workflow?.type === 'plan' && workflow.status === 'completed' && workflow.stage === 'completed' && planStartChapter > 0 && planStartChapter === planEndChapter)
+    const shortcutProjectScope = capabilities?.project_root || sessionStorage.getItem('webnovel-writer.selected-project-root') || `workspace-${workspaceId}`
     const blockingReviewIndices = currentReviewIssues.map((issue, index) => issue.blocking ? index : -1).filter(index => index >= 0)
     const repairReview = issueIndices => run({
         type: 'review_revise', chapter,
@@ -625,13 +985,14 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
     const saveAllSettings = async () => {
         setError('')
         try {
-            const payload = { ...settings }
-            delete payload.api_key_present
+            const payload = Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith('embedding_') || key.startsWith('rerank_')))
             delete payload.embedding_api_key_present
             delete payload.rerank_api_key_present
+            delete payload.rag_settings_scope
+            delete payload.rag_settings_path
             const value = await saveWriterSettings(payload)
-            setSettings({ ...EMPTY_SETTINGS, ...value, api_key: '', embedding_api_key: '', rerank_api_key: '' })
-            setMessage('DeepSeek 与 RAG 配置已保存到本机')
+            setSettings({ ...EMPTY_SETTINGS, ...value, embedding_api_key: '', rerank_api_key: '' })
+            setMessage('Embedding 与 Rerank 共享配置已保存，切换其他小说后会继续使用')
         } catch (err) {
             setError(err.message)
         }
@@ -645,8 +1006,12 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
             </header>}
 
             <div className="writer-studio-main">
-            {!embedded && <div className="writer-tabs">
-                {['write', 'plan', 'new', 'settings'].map(name => <button key={name} className={tab === name ? 'active' : ''} onClick={() => setTab(name)}>{({ write: '写作', plan: '大纲', new: '创建小说', settings: '模型与 RAG 设置' })[name]}</button>)}
+            {!selectionOnly && <div className="writer-workbench-homebar">
+                <button type="button" className={!filePath && tab === 'write' ? 'active' : ''} aria-current={!filePath && tab === 'write' ? 'page' : undefined} disabled={writerHistoryLoading} onClick={goToWorkbenchHome}>⌂ 工作台主页</button>
+                <span>{filePath ? '当前正在编辑项目文档' : tab === 'plan' ? '当前位于大纲任务' : `历史处理记录 ${writerHistory.length} 条`}</span>
+            </div>}
+            {!embedded && !selectionOnly && <div className="writer-tabs">
+                {['write', 'plan', 'new', 'settings'].map(name => <button key={name} className={tab === name ? 'active' : ''} onClick={() => setTab(name)}>{({ write: '写作', plan: '大纲', new: '创建小说', settings: '共享 RAG 设置' })[name]}</button>)}
             </div>}
             <Notice kind="error">{error || (workflow?.status === 'failed' ? workflow.error || '任务执行失败，请重试。' : '')}</Notice><Notice kind="success">{message}</Notice>
             {pendingApprovals.length > 0 && <div className="writer-approval-alert" role="status" aria-live="assertive">
@@ -654,75 +1019,138 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
                 <Link to={`/agent?view=workbench${pendingApprovals[0]?.session_id ? `&session=${encodeURIComponent(pendingApprovals[0].session_id)}` : ''}`}>立即前往审批</Link>
             </div>}
 
-            {workflow?.result?.agent_session_id && <div className="writer-agent-task-link"><span>当前任务由 Pi Agent 会话执行：{workflow.result.agent_model || '正在选择模型'}</span><Link to={`/agent?view=workbench&session=${encodeURIComponent(workflow.result.agent_session_id)}`}>查看思考、工具调用与完整会话</Link></div>}
+            {workflow && (workflowActive || workflowDisplaced) && <div className={`writer-active-workflow status-${workflow.status}`} role="status" aria-live="polite">
+                <div>
+                    <strong>{workflow.type === 'plan' ? '大纲生成任务' : workflowChapter > 0 ? `第 ${workflowChapter} 章 AI 任务` : 'AI 写作任务'} · {workflow.status === 'awaiting_user' ? '等待确认' : workflow.status === 'queued' ? '排队中' : workflow.status === 'running' ? '处理中' : workflow.status === 'completed' ? '已完成' : '执行失败'}</strong>
+                    <span>{workflow.stage || 'queued'} · {Number(workflow.progress || 0)}%</span>
+                </div>
+                <div className="writer-active-workflow-progress"><i style={{ width: `${Number(workflow.progress || 0)}%` }} /></div>
+                <div className="writer-active-workflow-actions">
+                    {workflowDisplaced && <button type="button" className="primary" onClick={revealWorkflow}>{workflow.type === 'plan' ? '返回大纲任务' : workflowChapter > 0 ? `返回第 ${workflowChapter} 章任务` : '返回任务'}</button>}
+                    {workflow.status === 'awaiting_user' && <button type="button" className="writer-delete-waiting" disabled={busy} onClick={deleteAwaitingWorkflow}>删除等待任务</button>}
+                </div>
+            </div>}
 
-            {tab === 'write' && filePath && <ProjectDocumentEditor path={filePath} />}
+            {workflow?.result?.agent_session_id && <div className="writer-agent-task-link"><span>当前任务正在右侧统一 Pi Agent 会话中执行：{workflow.result.agent_model || '正在选择模型'}</span></div>}
+
+            {tab === 'write' && envStatus?.vector_db && (!envStatus.vector_db.valid || Number(envStatus.vector_db.record_count || 0) === 0) ? <div className="writer-rag-warning" role="status">
+                <div><strong>当前小说尚未建立可用的向量索引</strong><p>Pi Agent 只能降级为关键词检索，可能漏掉跨章节的人物、冲突和伏笔。请先初始化 Vector DB，再重建 RAG 索引；完成后返回写作区即可。</p><small>{envStatus.vector_db.error || envStatus.vector_db.solution || '向量记录为空'}</small></div>
+                <Link to="/system">前往系统状态处理</Link>
+            </div> : null}
+
+            {['write', 'plan'].includes(tab) ? <WriterShortcuts
+                storageScope={shortcutProjectScope}
+                disabled={busy}
+                onExecute={executeShortcut}
+            /> : null}
+            {tab === 'write' && filePath && <ProjectDocumentEditor key={filePath} path={filePath} />}
             {tab === 'write' && !filePath && <div className="writer-writing-layout">
                 <aside className="writer-panel writer-chapter-browser">
-                    <div className="agent-panel-title"><h3>正文目录</h3><span>{chapters.length}</span></div>
-                    <input className="writer-chapter-search" value={chapterSearch} onChange={event => setChapterSearch(event.target.value)} placeholder="搜索章节号或标题" />
+                    <div className="agent-panel-title"><h3>待入正文草稿</h3><span>{pendingDraftChapters.length}</span></div>
+                    <input className="writer-chapter-search" value={chapterSearch} onChange={event => setChapterSearch(event.target.value)} placeholder="搜索待定稿章节" />
                     <div className="writer-chapter-list">
                         {visibleChapters.map(item => <button type="button" className={Number(item.chapter) === chapter ? 'active' : ''} key={item.chapter} onClick={() => changeChapter(Number(item.chapter))}>
                             <strong>第 {item.chapter} 章</strong>
                             <span>{item.title || '未命名章节'}</span>
-                            <small>{item.has_draft ? `草稿 revision ${item.revision}` : '正式正文'} · {Number(item.draft_word_count || item.word_count || 0).toLocaleString()} 字</small>
+                            <small>草稿 revision {item.revision} · {Number(item.draft_word_count || 0).toLocaleString()} 字 · 尚未写入正文</small>
                         </button>)}
-                        {!visibleChapters.length && <p className="muted">暂无已索引章节，可在右侧输入章节号新建。</p>}
+                        {!visibleChapters.length && <p className="muted">当前没有等待写入正式正文的草稿。</p>}
                     </div>
+                    <section className="writer-draft-history" ref={historySectionRef}>
+                        <button type="button" className="writer-draft-history-toggle" aria-expanded={draftHistoryExpanded} onClick={() => setDraftHistoryExpanded(value => !value)}>
+                            <span>{draftHistoryExpanded ? '▾' : '▸'} 历史处理记录</span><b>{writerHistoryLoading ? '…' : writerHistory.length}</b>
+                        </button>
+                        {writerHistoryError ? <div className="writer-history-error"><span>历史记录加载失败：{writerHistoryError}</span><button type="button" disabled={writerHistoryLoading} onClick={loadWriterHistory}>重新加载</button></div> : null}
+                        {draftHistoryExpanded && <div className="writer-chapter-list writer-draft-history-list">
+                            {visibleWriterHistory.map(item => {
+                                const historyChapter = Number(item.request?.chapter || item.result?.chapter || 0)
+                                const typeLabel = ({ write: '生成正文', revise: '修改草稿', review: '深度审查', chapter_delete_review: '删除评估' })[item.type] || item.type
+                                const processing = ['queued', 'running'].includes(item.status)
+                                return <article className={`writer-history-card ${historyChapter === chapter ? 'active' : ''}`} key={`history-${item.id}`}>
+                                    <button type="button" className="writer-history-open" onClick={() => {
+                                        if (historyChapter > 0) changeChapter(historyChapter)
+                                        setWorkflow(item)
+                                    }}>
+                                        <strong>{historyChapter > 0 ? `第 ${historyChapter} 章` : '章节任务'} · {typeLabel}</strong>
+                                        <span>{item.status === 'completed' ? '处理完成' : item.status === 'failed' ? '处理失败' : item.status === 'awaiting_user' ? '等待确认' : '处理中'} · {item.stage || '未记录阶段'}</span>
+                                        <small>{item.updated_at ? new Date(item.updated_at).toLocaleString() : '未记录时间'}</small>
+                                    </button>
+                                    <button type="button" className="writer-history-delete" disabled={busy || processing} title={processing ? '任务处理中，不能删除' : '只删除这条任务历史记录'} onClick={() => deleteHistoryRecord(item)}>删除</button>
+                                </article>
+                            })}
+                            {!visibleWriterHistory.length && <p className="muted">{writerHistoryLoading ? '正在加载历史处理记录…' : '没有匹配的历史处理记录。'}</p>}
+                        </div>}
+                    </section>
                 </aside>
                 <div className="writer-grid">
                 <div className="writer-panel writer-task-panel">
                     <h3>章节任务</h3>
                     <div className="writer-row">
                         <Field label="章节"><input type="number" min="1" value={chapter} onChange={event => changeChapter(Number(event.target.value))} /></Field>
-                        <button disabled={busy || editorDirty} onClick={() => run({ type: 'write', chapter, instruction })}>生成正文</button>
-                        <button disabled={busy || !draft || editorDirty} onClick={() => run({ type: 'review', chapter })}>深度审查</button>
+                        {canGenerateCurrentChapter
+                            ? <button disabled={busy || editorDirty} onClick={() => run({ type: 'write', chapter, instruction })}>生成正文</button>
+                            : currentChapterAlreadyWritten
+                                ? <button disabled title="本章已经有正文，请直接编辑或使用下方的按要求改稿">本章已有正文</button>
+                            : !hasChapterOutline && chapter === nextWritableChapter
+                                ? <button className="primary" disabled={busy || editorDirty} onClick={() => createChapterOutline(chapter)}>快速创建本章细纲</button>
+                                : currentChapterSkipsAhead
+                                    ? <button disabled title={`正文必须按顺序创作，请先完成第 ${nextWritableChapter} 章`}>请先写第 {nextWritableChapter} 章</button>
+                                    : <button disabled title="该章节正文缺失，请先检查章节结构">本章正文缺失</button>}
+                        <button disabled={busy || !hasPersistedDraft || editorDirty} onClick={() => run({ type: 'review', chapter })}>深度审查</button>
                     </div>
+                    {!hasChapterOutline && chapter === nextWritableChapter ? <Notice>当前章节还没有细纲。必须先快速创建并确认细纲，确认写入后才能生成正文。</Notice> : null}
+                    {currentChapterSkipsAhead ? <Notice>正文必须连续创作。当前最新正文为第 {nextWritableChapter - 1} 章，只能继续写第 {nextWritableChapter} 章，不能跳到第 {chapter} 章。</Notice> : null}
+                    {workflow?.stage === 'chapter_sequence_required' ? <Notice kind="error">{workflow.result?.reason}</Notice> : null}
                     <Field label="写作/改稿要求"><textarea rows={3} value={instruction} onChange={event => setInstruction(event.target.value)} /></Field>
-                    <div className="writer-row"><button disabled={busy || !draft || editorDirty} onClick={() => run({ type: 'revise', chapter, instruction })}>按要求改稿</button><button className={editorDirty ? 'primary' : ''} disabled={busy || !editorDirty} onClick={saveDraft}>保存草稿</button><button className="primary" disabled={busy || !draft || editorDirty} onClick={finalize}>人工确认并定稿</button></div>
+                    <div className="writer-row"><button disabled={busy || !hasPersistedDraft || editorDirty} onClick={() => run({ type: 'revise', chapter, instruction })}>按要求改稿</button><button className={editorDirty || manuscriptNeedsDraft ? 'primary' : ''} disabled={busy || (!editorDirty && !manuscriptNeedsDraft)} onClick={saveDraft}>{manuscriptNeedsDraft && !editorDirty ? '建立编辑草稿' : '保存草稿'}</button><button disabled={busy || !hasPersistedDraft || editorDirty} onClick={directFinalize} title="跳过差异预览，确认后直接定稿">直接定稿</button><button className="primary" disabled={busy || !hasPersistedDraft || editorDirty} onClick={openFinalizePreview}>预览差异并定稿</button><button className="writer-delete-chapter" disabled={busy || editorDirty || !editorContent.trim()} onClick={confirmChapterDeletion}>备份并删除正文</button></div>
+                    {hasPersistedDraft && !editorDirty && !reviewIsCurrent ? <Notice>建议定稿前运行“深度审查”，以检查剧情一致性、人物动机、节奏和伏笔；这不是强制步骤，你仍可直接定稿或预览差异后定稿。</Notice> : null}
+                    {finalizeGuidance?.error === 'finalize_disambiguation_required' ? <section className="writer-finalize-guidance writer-disambiguation-guidance" role="alert">
+                        <div className="writer-editor-heading"><div><h4>实体消歧确认</h4><small>{finalizeGuidance.reason}</small></div><span className="writer-mode-badge fixed">发现 {finalizeGuidance.ambiguities?.length || 0} 项</span></div>
+                        <div className="writer-disambiguation-list">{(finalizeGuidance.ambiguities || []).map(item => <article key={item.index}>
+                            <div><strong>“{item.mention}” · {item.entity_type}</strong><small>{item.context}</small></div>
+                            <p><b>不能自动确定的原因：</b>{item.reason}</p>
+                            <label><span>请选择处理方式</span><select value={disambiguationSelections[item.index] || ''} onChange={event => setDisambiguationSelections(current => ({ ...current, [item.index]: event.target.value }))}>
+                                {(item.choices || []).map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+                            </select></label>
+                            {(disambiguationSelections[item.index] || '').startsWith('custom:') ? <label><span>其他判断（必填）</span><textarea rows={3} value={disambiguationCustomInputs[item.index] || ''} placeholder="例如：不是钟嘉嘉爷爷，而是另一位尚未命名的老人；暂不建立亲属关系。" onChange={event => setDisambiguationCustomInputs(current => ({ ...current, [item.index]: event.target.value }))} /></label> : null}
+                            {(item.choices || []).filter(choice => choice.value === disambiguationSelections[item.index]).map(choice => <small className="writer-disambiguation-choice-reason" key={choice.value}>选项说明：{choice.reason}</small>)}
+                            <div className="writer-finalize-ai-recommendation"><strong>Pi Agent 推荐</strong><p>{item.recommendation?.reason}</p></div>
+                        </article>)}</div>
+                        <label className="writer-disambiguation-finalize-confirm"><input type="checkbox" checked={disambiguationFinalizeConfirmed} onChange={event => setDisambiguationFinalizeConfirmed(event.target.checked)} /><span>我已确认以上实体选择，并批准本次定稿</span></label>
+                        <div className="writer-row"><button type="button" className="primary" disabled={busy || !disambiguationFinalizeConfirmed || (finalizeGuidance.ambiguities || []).some(item => (disambiguationSelections[item.index] || '').startsWith('custom:') && !(disambiguationCustomInputs[item.index] || '').trim())} onClick={resolveDisambiguationGuidance}>确认选择并继续定稿</button><button type="button" disabled={busy} onClick={() => setFinalizeGuidance(null)}>暂不处理</button></div>
+                    </section> : finalizeGuidance ? <section className="writer-finalize-guidance" role="alert">
+                        <div className="writer-editor-heading"><div><h4>为什么暂时不能定稿</h4><small>{finalizeGuidance.reason}</small></div><span className="writer-mode-badge fixed">发现 {finalizeGuidance.missed_nodes?.length || 0} 项</span></div>
+                        <ul>{(finalizeGuidance.missed_nodes || []).map((item, index) => <li key={index}>{typeof item === 'string' ? item : JSON.stringify(item)}</li>)}</ul>
+                        {finalizeGuidance.extra_nodes?.length ? <details><summary>查看正文中的替代/新增节点</summary><ul>{finalizeGuidance.extra_nodes.map((item, index) => <li key={index}>{typeof item === 'string' ? item : JSON.stringify(item)}</li>)}</ul></details> : null}
+                        <div className="writer-finalize-ai-recommendation"><strong>Pi Agent 推荐</strong><p>{finalizeGuidance.ai_recommendation?.reason}</p></div>
+                        <div className="writer-finalize-choice-grid">{(finalizeGuidance.choices || []).map(choice => <button type="button" className={choice.action === finalizeGuidance.ai_recommendation?.action ? 'recommended' : ''} disabled={busy} key={choice.action} onClick={() => resolveFinalizeGuidance(choice.action)}><strong>{choice.label}{choice.action === finalizeGuidance.ai_recommendation?.action ? ' · AI 推荐' : ''}</strong><small>{choice.effect}</small></button>)}</div>
+                        <button type="button" className="writer-finalize-dismiss" disabled={busy} onClick={() => setFinalizeGuidance(null)}>暂不处理</button>
+                    </section> : null}
                     {editorDirty ? <Notice>正文有未保存修改。保存后才能运行 AI 改稿、深度审查或定稿。</Notice> : null}
+                    {manuscriptNeedsDraft && !editorDirty ? <Notice>当前显示的是已保存的正式正文，没有未保存修改。如需编辑、AI 改稿或审查，请先建立编辑草稿。</Notice> : null}
                     {workflow && <div className="writer-progress"><div style={{ width: `${workflow.progress || 0}%` }} /><span>{workflow.stage} · {workflow.status}</span></div>}
                 </div>
                 <div className="writer-panel writer-editor-panel">
                     <div className="writer-editor-heading">
-                        <h3>正文草稿 <small>{draft ? `revision ${draft.revision}` : '可手工新建'} · {editorDirty ? '未保存' : '已保存'}</small></h3>
-                        <div className="writer-selection-actions"><button type="button" disabled={!selectionLength} onClick={quoteSelection}>引用选中内容（{selectionLength}）</button><button type="button" className="primary" disabled={busy || !selectionLength} onClick={discussSelectionInAgent}>引用到 Agent 深聊</button></div>
+                        <h3>正文草稿 <small>{manuscriptNeedsDraft && !editorDirty ? '正式正文 · 未建立草稿' : `${draft ? `revision ${draft.revision}` : '可手工新建'} · ${editorDirty ? '未保存' : '已保存'}`}</small></h3>
+                        <div className="writer-selection-actions"><button type="button" className="primary" disabled={busy || !selectionLength} onClick={discussSelectionInAgent}>引用到 Agent 深聊（{selectionLength}）</button></div>
                     </div>
+                    {aiEditingCurrentChapter ? <Notice>Pi Agent 正在生成第 {chapter} 章，为避免覆盖生成结果，当前章暂时只读；其他章节仍可正常编辑。</Notice> : null}
                     <textarea
                         ref={editorRef}
                         className={`writer-editor ${editorDirty ? 'dirty' : ''}`.trim()}
-                        value={(workflow?.status === 'running' && ['write', 'revise'].includes(workflow.type) && streamed) ? streamed : editorContent}
-                        readOnly={workflow?.status === 'running' && ['write', 'revise'].includes(workflow.type)}
+                        value={(aiEditingCurrentChapter && streamed) ? streamed : editorContent}
+                        readOnly={aiEditingCurrentChapter}
                         onChange={event => { setEditorContent(event.target.value); setEditorDirty(true) }}
                         onSelect={event => setSelectionLength(Math.max(0, event.currentTarget.selectionEnd - event.currentTarget.selectionStart))}
                         onKeyDown={event => {
                             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
                                 event.preventDefault()
-                                if (!busy && editorDirty) saveDraft()
+                                if (!busy && (editorDirty || manuscriptNeedsDraft)) saveDraft()
                             }
                         }}
                         placeholder="可以直接输入正文，也可以先让 Pi Agent 生成；修改后按 Ctrl+S 或点击“保存草稿”。"
                     />
-                </div>
-                <div className="writer-panel writer-chat-panel">
-                    <h3>Pi Agent 助手 <small>分析与问答，不直接覆盖正文</small></h3>
-                    {selectedText ? <div className="writer-chat-quote">
-                        <div><strong>第 {chapter} 章 · 已引用正文</strong><button type="button" onClick={() => { setSelectedText(''); setSelectedRange({ start: 0, end: 0 }) }}>移除引用</button></div>
-                        <pre>{selectedText}</pre>
-                    </div> : null}
-                    <div className="writer-chat-history">
-                        {!chatHistory.length && !chatStreaming ? <p className="muted">选择正文中的多行文字并引用，或直接输入任意写作问题。</p> : null}
-                        {chatHistory.map(item => <article className={`writer-chat-message ${item.role}`} key={item.id}>
-                            <strong>{item.role === 'assistant' ? 'Pi Agent' : '你'}</strong>
-                            {item.selected_text ? <small>引用了 {item.selected_text.length} 个字符</small> : null}
-                            <pre>{item.content}</pre>
-                        </article>)}
-                        {chatStreaming ? <article className="writer-chat-message assistant streaming"><strong>Pi Agent · 回复中</strong><pre>{chatStreaming}</pre></article> : null}
-                    </div>
-                    <Field label="发送消息"><textarea rows={3} value={chatMessage} onChange={event => setChatMessage(event.target.value)} onKeyDown={event => {
-                        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); sendChat() }
-                    }} placeholder="例如：分析这段节奏、提供三种改写思路，或询问角色和剧情问题……" /></Field>
-                    <div className="writer-row"><button className="primary" disabled={busy || workflow?.status === 'running' || (!chatMessage.trim() && !selectedText)} onClick={sendChat}>工作台内讨论</button><button disabled={busy || !selectedText} onClick={discussSelectionInAgent}>引用到 Agent 深聊</button><small className="muted">只填入引用，补充问题并手动发送后才开始</small></div>
                 </div>
                 <div className="writer-panel writer-review-panel">
                     <div className="writer-editor-heading"><div><h3>审查结果</h3><small className="muted">审查绑定当前草稿版本，AI 改稿后会自动复审</small></div>{reviewIsCurrent && <span className="writer-mode-badge enabled">revision {draft?.revision} 有效</span>}</div>
@@ -746,29 +1174,38 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
                 <h3>卷纲与章纲</h3>
                 <div className="writer-row"><Field label="卷"><input type="number" min="1" value={plan.volume} onChange={e => setPlan({ ...plan, volume: Number(e.target.value) })} /></Field><Field label="起始章"><input type="number" min="1" value={plan.start} onChange={e => setPlan({ ...plan, start: Number(e.target.value) })} /></Field><Field label="结束章"><input type="number" min="1" value={plan.end} onChange={e => setPlan({ ...plan, end: Number(e.target.value) })} /></Field></div>
                 <Field label="规划要求"><textarea rows={5} value={plan.instruction} onChange={e => setPlan({ ...plan, instruction: e.target.value })} /></Field>
-                <div className="writer-row"><button disabled={busy} onClick={() => run({ type: 'plan', volume: plan.volume, instruction: plan.instruction, payload: { start_chapter: plan.start, end_chapter: plan.end } })}>生成规划</button>{workflow?.type === 'plan' && workflow.status === 'awaiting_user' && <button className="primary" onClick={() => approveWorkflow({})}>确认并写入大纲</button>}</div>
+                <div className="writer-row"><button disabled={busy} onClick={() => run({ type: 'plan', volume: plan.volume, instruction: plan.instruction, payload: { start_chapter: plan.start, end_chapter: plan.end } })}>生成规划</button>{workflow?.type === 'plan' && workflow.status === 'awaiting_user' && <button className="primary" onClick={() => approveWorkflow({})}>确认并写入大纲</button>}{completedSingleChapterPlan && <button className="primary" disabled={planStartChapter > nextWritableChapter} title={planStartChapter > nextWritableChapter ? `正文必须按顺序创作，请先完成第 ${nextWritableChapter} 章` : '前往对应章节正文工作区'} onClick={() => goToChapterBody(planStartChapter)}>{planStartChapter < nextWritableChapter ? `查看第 ${planStartChapter} 章正文` : planStartChapter === nextWritableChapter ? `去写第 ${planStartChapter} 章正文` : `需先写第 ${nextWritableChapter} 章`}</button>}</div>
                 {workflow?.type === 'plan' && workflow.result?.volume_outline_markdown && <pre className="writer-preview">{workflow.result.volume_outline_markdown}</pre>}
             </div>}
 
             {tab === 'new' && <div className="writer-init-layout">
                 <section className="writer-panel writer-existing-project-panel">
-                    <div className="writer-editor-heading"><div><h3>接入已有小说项目</h3><small className="muted">适用于 demo 或已经包含 .webnovel / 正文 / Story System 的本地项目</small></div><span className="writer-mode-badge fixed">先检测，后修复</span></div>
+                    <div className="writer-editor-heading"><div><h3>导入已有小说项目</h3><small className="muted">由当前浏览器选择本机目录，上传 Markdown 和相对目录结构，再由后端建立托管项目</small></div><span className="writer-mode-badge enabled">前端选择</span></div>
+                    <Notice>浏览器出于安全限制不会提供 D:\ 等绝对路径。这里会复制所选目录中的 Markdown 到后端保存位置，原目录不会被修改。</Notice>
                     <div className="writer-existing-project-input">
-                        <Field label="已有项目目录"><input value={existingProjectPath} onChange={event => { setExistingProjectPath(event.target.value); setExistingProjectReport(null); setShowProjectIntegrity(false) }} placeholder="例如 D:\\Tools\\aiwrite\\demo" /></Field>
-                        <button className="primary" disabled={busy || !existingProjectPath.trim()} onClick={detectExistingProject}>识别已有项目</button>
+                        <Field label="后端保存位置"><input value={novel.workspace_root} onChange={event => setNovel({ ...novel, workspace_root: event.target.value })} placeholder="例如 D:\\Tools\\aiwrite" /></Field>
+                        <label className="writer-file-button">选择项目文件夹<input type="file" multiple {...({ webkitdirectory: '', directory: '' } as any)} onChange={event => selectExistingProjectDirectory(event.target.files)} /></label>
+                        <button className="primary" disabled={busy || !existingProjectFiles.length || !novel.workspace_root.trim()} onClick={uploadExistingProjectDirectory}>{busy ? '正在上传…' : '上传并让 Agent 检查'}</button>
                     </div>
-                    {existingProjectReport && !showProjectIntegrity && <div className="writer-project-detected">
-                        <div><strong>{existingProjectReport.recognized ? `已识别：${existingProjectReport.title}` : '未识别为小说项目'}</strong><small>{existingProjectReport.project_root}</small></div>
-                        {existingProjectReport.recognized && <button className="primary" onClick={() => setShowProjectIntegrity(true)}>检测项目完整性</button>}
+                    {existingProjectSelection && <div className="writer-project-detected">
+                        <div><strong>{existingProjectSelection.title || '未识别目录名称'}</strong><small>正文 {existingProjectSelection.manuscripts} · 大纲 {existingProjectSelection.outlines} · 设定 {existingProjectSelection.settings} · 追踪 {existingProjectSelection.tracking} · 忽略非 MD {existingProjectSelection.ignored}</small></div>
                     </div>}
-                    {existingProjectReport && showProjectIntegrity && <div className="writer-integrity-report">
-                        <div className="writer-editor-heading"><div><h4>完整性 {existingProjectReport.completeness}%</h4><small className="muted">检查结果决定总览与各数据看板能否正常读取</small></div><span className={`writer-mode-badge ${existingProjectReport.completeness === 100 ? 'enabled' : 'fixed'}`}>{existingProjectReport.valid_project ? '有效项目' : '结构不完整'}</span></div>
+                    {busy && importProgress.total > 0 && existingProjectFiles.length > 0 && <Notice>上传进度：{importProgress.uploaded}/{importProgress.total}（{(importProgress.bytes / 1024 / 1024).toFixed(1)} / {(importProgress.totalBytes / 1024 / 1024).toFixed(1)} MB）</Notice>}
+                    {workflow?.type === 'project_import_inspect' && <div className="writer-import-workflow">
+                        {['queued', 'running'].includes(workflow.status) && <div className="writer-progress"><div style={{ width: `${workflow.progress || 0}%` }} /><span>{workflow.stage} · {workflow.status}</span></div>}
+                        {workflow.result?.agent_session_id && (selectionOnly
+                            ? <span className="writer-agent-inline-status">Agent 项目检查会话已在右侧自动打开</span>
+                            : <Link to={`/agent?view=workbench&session=${encodeURIComponent(workflow.result.agent_session_id)}`}>查看 Agent 项目检查会话</Link>)}
+                        {workflow.status === 'failed' && <Notice kind="error">项目检查失败：{workflow.error || workflow.stage}</Notice>}
+                        {workflow.status === 'awaiting_user' && workflow.result?.analysis && <div className="writer-project-detected">
+                            <div><strong>{({ new_project: '新项目/资料目录', legacy_project: '旧格式小说项目', initialized_project: '已初始化项目' })[workflow.result.analysis.classification] || workflow.result.analysis.classification}</strong><small>{(workflow.result.analysis.reasons || []).join('；')} · 置信度 {Math.round(Number(workflow.result.analysis.confidence || 0) * 100)}%</small><small>{workflow.result.analysis.recommended_action}</small></div>
+                            <button className="primary" disabled={busy || workflow.result.analysis.ready_to_import === false} onClick={() => approveWorkflow({ initialize: workflow.result.analysis.needs_initialization })}>按 Agent 建议确认导入</button>
+                        </div>}
+                    </div>}
+                    {existingProjectReport && <div className="writer-integrity-report">
+                        <div className="writer-editor-heading"><div><h4>完整性 {existingProjectReport.completeness}%</h4><small className="muted">项目已在后端保存并完成基础初始化</small></div><span className={`writer-mode-badge ${existingProjectReport.valid_project ? 'enabled' : 'fixed'}`}>{existingProjectReport.valid_project ? '有效项目' : '结构不完整'}</span></div>
                         <div className="writer-feature-grid">{(existingProjectReport.features || []).map(feature => <article className={`writer-feature-status ${feature.status}`} key={feature.key}><strong>{feature.label}</strong><span>{({ ready: '可用', partial: '部分可用', missing: '缺失' })[feature.status]}</span><small>{feature.detail}</small></article>)}</div>
                         {existingProjectReport.issues?.length > 0 && <Notice>发现：{existingProjectReport.issues.join('；')}</Notice>}
-                        <div className="writer-row">
-                            <button disabled={busy || !existingProjectReport.valid_project} onClick={() => connectExistingProject(false)}>保持原样并接入</button>
-                            {existingProjectReport.can_repair && existingProjectReport.completeness < 100 && <button className="primary" disabled={busy} onClick={() => connectExistingProject(true)}>备份并修复基础结构后接入</button>}
-                        </div>
                         {existingProjectReport.registered && existingProjectReport.restart_required && <Notice>项目已登记，但当前服务仍在使用 {capabilities?.project_root}。请执行：{existingProjectReport.restart_command}</Notice>}
                     </div>}
                 </section>
@@ -830,23 +1267,8 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
             </div>}
 
             {tab === 'settings' && <div className="writer-panel">
-                <h3>DeepSeek 配置</h3>
-                <div className="writer-form-grid"><Field label="Base URL"><input value={settings.base_url} onChange={e => setSettings({ ...settings, base_url: e.target.value })} /></Field><Field label="API Key"><input type="password" value={settings.api_key} placeholder={settings.api_key_present ? '已保存在系统凭据库' : '输入后保存'} onChange={e => setSettings({ ...settings, api_key: e.target.value })} /></Field></div>
-                <div className="writer-model-grid">
-                    <section className="writer-model-card">
-                        <div className="writer-model-heading"><h4>快速模型</h4><span className="writer-mode-badge fixed">思考固定关闭</span></div>
-                        <Field label="模型 ID"><input value={settings.fast_model} onChange={e => setSettings({ ...settings, fast_model: e.target.value })} /></Field>
-                        <p className="muted">用于正文生成、改稿和普通对话，始终以关闭思考模式调用。</p>
-                    </section>
-                    <section className="writer-model-card deep">
-                        <div className="writer-model-heading"><h4>深度模型</h4><span className={`writer-mode-badge ${settings.deep_model_thinking_enabled ? 'enabled' : ''}`}>{settings.deep_model_thinking_enabled ? '思考已开启' : '思考已关闭'}</span></div>
-                        <Field label="模型 ID"><input value={settings.deep_model} onChange={e => setSettings({ ...settings, deep_model: e.target.value })} /></Field>
-                        <label className="writer-thinking-switch"><input type="checkbox" checked={Boolean(settings.deep_model_thinking_enabled)} onChange={e => setSettings({ ...settings, deep_model_thinking_enabled: e.target.checked })} /><span aria-hidden="true" /><strong>启用思考模式</strong></label>
-                        <p className="muted">用于深度审查等复杂任务；关闭后仍使用深度模型，但不产生推理过程。</p>
-                    </section>
-                </div>
-                <h3>RAG 检索配置</h3>
-                <p className="muted">Embedding 与 Rerank 可独立选择平台和模型；选择硅基流动时可共用同一个 API Key。</p>
+                <h3>共享 RAG 检索配置</h3>
+                <p className="muted">Embedding 与 Rerank 的平台、模型优先级和 API Key 按小说工作区共享，切换或新建小说无需重复配置。正文创作模型统一由右侧 Pi Agent 管理。</p>
                 <div className="writer-rag-grid">
                     <section className="writer-rag-card">
                         <h4>Embedding · 初次召回</h4>
@@ -866,10 +1288,11 @@ export default function WriterPage({ embedded = false, initialTab = 'write' }: {
                         {renderRagPriority('rerank')}
                     </section>
                 </div>
-                <div className="writer-row"><button onClick={saveAllSettings}>保存全部设置</button><button onClick={async () => { try { const value = await testWriterSettings(); setMessage(`DeepSeek 连接成功，${value.latency_ms} ms`) } catch (err) { setError(err.message) } }}>测试 DeepSeek</button><button onClick={async () => { try { const value = await testWriterRagSettings('embedding'); setMessage(`Embedding 连接成功，向量维度 ${value.dimensions}`) } catch (err) { setError(err.message) } }}>测试 Embedding</button><button onClick={async () => { try { const value = await testWriterRagSettings('rerank'); setMessage(`Rerank 连接成功，返回 ${value.results} 条结果`) } catch (err) { setError(err.message) } }}>测试 Rerank</button></div>
-                <p className="muted">项目：{capabilities?.project_root}</p>
+                <div className="writer-row"><button onClick={saveAllSettings}>保存共享 RAG 设置</button><button onClick={async () => { try { const value = await testWriterRagSettings('embedding'); setMessage(`Embedding 连接成功，向量维度 ${value.dimensions}`) } catch (err) { setError(err.message) } }}>测试 Embedding</button><button onClick={async () => { try { const value = await testWriterRagSettings('rerank'); setMessage(`Rerank 连接成功，返回 ${value.results} 条结果`) } catch (err) { setError(err.message) } }}>测试 Rerank</button></div>
+                <p className="muted">共享范围：当前小说工作区 · 配置文件：{settings.rag_settings_path || '.webnovel-shared/rag-settings.json'}</p>
             </div>}
             </div>
+            {finalizePreview ? <FinalizeDiffDialog preview={finalizePreview} busy={busy} onCancel={() => setFinalizePreview(null)} onConfirm={confirmFinalize} /> : null}
         </section>
     )
 }

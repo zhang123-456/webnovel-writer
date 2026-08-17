@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "route": {
+    "primary_genre": "待分析"
+  },
+  "project": {
+    "title": "让你管账号，你高燃混剪炸全网"
+  },
+  "promise": {
+    "one_liner": "",
+    "core_selling_points": []
+  },
+  "constraints": {
+    "anti_trope": "",
+    "hard_constraints": []
+  },
+  "created_at": "2026-08-13T15:22:07.319Z",
+  "source": "legacy-project-initialization"
+}

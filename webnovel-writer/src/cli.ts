@@ -75,7 +75,40 @@ async function serve(command: { host: string; port: string; browser: boolean }, 
   }
   const port = Number(command.port)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`无效端口：${command.port}`)
-  const app = await createApp({ projectRoot, staticDir, writer })
+  let app: Awaited<ReturnType<typeof createApp>>
+  const switchProject = async (nextProjectRoot: string): Promise<void> => {
+    const args = process.argv.slice(1)
+    const optionIndex = args.findIndex(argument => argument === '--project-root')
+    if (optionIndex >= 0) args[optionIndex + 1] = nextProjectRoot
+    else args.splice(1, 0, '--project-root', nextProjectRoot)
+
+    // A Fastify close can wait indefinitely while the Agent SSE stream is open.
+    // Start a detached supervisor first; it waits for this process to disappear,
+    // then starts the same command with the newly selected project root.
+    const supervisor = [
+      "const { spawn } = require('node:child_process')",
+      'const parentPid = Number(process.argv[1])',
+      'const executable = process.argv[2]',
+      'const childArgs = JSON.parse(process.argv[3])',
+      'const cwd = process.argv[4]',
+      'const start = () => {',
+      '  try { process.kill(parentPid, 0); setTimeout(start, 100) }',
+      "  catch { spawn(executable, childArgs, { cwd, detached: true, stdio: 'ignore', windowsHide: true }).unref() }",
+      '}',
+      'start()',
+    ].join('\n')
+    spawn(
+      process.execPath,
+      ['-e', supervisor, String(process.pid), process.execPath, JSON.stringify(args), process.cwd()],
+      { detached: true, stdio: 'ignore', windowsHide: true },
+    ).unref()
+    setTimeout(() => {
+      void app.close().catch(() => undefined)
+      // Give normal requests a moment to finish, then also release long-lived SSE connections.
+      setTimeout(() => process.exit(0), 1_000).unref()
+    }, 300)
+  }
+  app = await createApp({ projectRoot, workspaceRoot: dirname(projectRoot), staticDir, writer, ...(writer ? { switchProject } : {}) })
   try {
     await app.listen({ host: command.host, port })
   } catch (error) {

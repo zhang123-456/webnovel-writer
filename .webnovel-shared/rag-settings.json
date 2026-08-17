@@ -1,0 +1,22 @@
+{
+  "embedding_provider": "siliconflow",
+  "embedding_base_url": "https://api.siliconflow.cn/v1",
+  "embedding_model": "BAAI/bge-m3",
+  "embedding_auto_enabled": true,
+  "embedding_model_priority": [
+    "BAAI/bge-m3",
+    "Qwen/Qwen3-Embedding-0.6B",
+    "Qwen/Qwen3-Embedding-4B",
+    "Qwen/Qwen3-Embedding-8B"
+  ],
+  "rerank_provider": "siliconflow",
+  "rerank_base_url": "https://api.siliconflow.cn/v1",
+  "rerank_model": "BAAI/bge-reranker-v2-m3",
+  "rerank_auto_enabled": true,
+  "rerank_model_priority": [
+    "BAAI/bge-reranker-v2-m3"
+  ],
+  "rerank_uses_embedding_key": false,
+  "version": 1,
+  "updated_at": "2026-08-14T08:37:52.422Z"
+}

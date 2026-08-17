@@ -1,13 +1,12 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useDashboardContext } from '../App.jsx'
 import {
     fetchEntities,
     fetchRelationships,
     fetchRelationshipEvents,
     fetchStateChanges,
-    rebuildCharacterAtlas,
     fetchCharacterAtlasJob,
+    rebuildCharacterAtlas,
 } from '../api.js'
 import Badge from '../components/Badge.jsx'
 import ChartWrapper from '../components/ChartWrapper.jsx'
@@ -253,9 +252,9 @@ export default function CharactersPage() {
     const [selected, setSelected] = useState(null)
     const [changes, setChanges] = useState([])
     const [playing, setPlaying] = useState(false)
-    const [rebuilding, setRebuilding] = useState(false)
     const [rebuildMessage, setRebuildMessage] = useState('')
     const [rebuildJob, setRebuildJob] = useState<any>({ status: 'idle', progress: 0, stage: '尚未运行', logs: [] })
+    const [rebuildBusy, setRebuildBusy] = useState(false)
     const latestChapter = getLatestChapter(projectInfo)
     const [graphChapter, setGraphChapter] = useState(latestChapter)
 
@@ -294,7 +293,7 @@ export default function CharactersPage() {
             try {
                 const value = await fetchCharacterAtlasJob()
                 if (cancelled) return
-                setRebuildJob(value); setRebuilding(value.status === 'running')
+                setRebuildJob(value)
                 if (value.status === 'completed') {
                     const result = value.result || {}
                     setRebuildMessage(`分析完成：${result.files || 0} 个文件，${result.characters || 0} 个角色，${result.relationships || 0} 条关系；原索引已备份。`)
@@ -372,23 +371,31 @@ export default function CharactersPage() {
         return buildGraphData(entities, relationships, relationshipEvents, graphChapter)
     }, [entities, graphChapter, relationshipEvents, relationships])
 
+    const startRebuild = async () => {
+        if (rebuildBusy || rebuildJob.status === 'running') return
+        if (!window.confirm('角色图鉴分析会先备份 index.db，再从设定、大纲和正文提取角色、别名及关系。是否继续？')) return
+        setRebuildBusy(true)
+        setRebuildMessage('')
+        try {
+            setRebuildJob(await rebuildCharacterAtlas())
+            setRebuildMessage('角色图鉴分析已提交，处理过程会同步到右侧统一 Pi Agent 会话。')
+        } catch (error) {
+            setRebuildMessage(error instanceof Error ? error.message : String(error))
+        } finally {
+            setRebuildBusy(false)
+        }
+    }
+
     return (
         <section className="dashboard-page">
             <header className="page-header">
                 <h2>角色图鉴</h2>
-                <div className="writer-row"><button type="button" className="page-btn" disabled={rebuilding} onClick={async () => {
-                    if (entities.length && !window.confirm('重新分析会先备份 index.db，然后更新现有角色、别名和关系。是否继续？')) return
-                    setRebuilding(true); setRebuildMessage('')
-                    try {
-                        const job = await rebuildCharacterAtlas()
-                        setRebuildJob(job); setRebuilding(true); setRebuildMessage('角色分析已转入后台，可切换页面后再返回查看。')
-                    } catch (error) { setRebuildMessage(error.message) }
-                }}>{rebuilding ? 'Agent 分析中…' : (entities.length ? 'Agent 重新分析角色图鉴' : 'Agent 初始化角色图鉴')}</button><Badge tone="green">{filteredEntities.length} / {entities.length} 个实体</Badge></div>
+                <div className="writer-row"><button type="button" className="primary" disabled={rebuildBusy || rebuildJob.status === 'running'} onClick={startRebuild}>{rebuildJob.status === 'running' ? `分析中 ${rebuildJob.progress || 0}%` : '分析 / 重新分析角色图鉴'}</button><Badge tone="green">{filteredEntities.length} / {entities.length} 个实体</Badge></div>
             </header>
 
-            {!entities.length ? <div className="writer-notice"><strong>角色图鉴尚未初始化。</strong> 系统检测到项目索引中没有角色数据。点击“AI 初始化角色图鉴”，会从设定集、大纲和正文抽取角色、别名及关系。</div> : null}
+            {!entities.length ? <div className="writer-notice"><strong>角色图鉴尚未初始化。</strong> 点击上方“分析 / 重新分析角色图鉴”，任务会进入右侧统一 Pi Agent 会话。</div> : null}
             {rebuildMessage ? <div className={`writer-notice ${rebuildMessage.includes('完成') || rebuildMessage.includes('后台') ? 'success' : 'error'}`}>{rebuildMessage}</div> : null}
-            {rebuildJob.agent_session_id ? <div className="writer-agent-task-link"><span>本次角色图鉴分析由 Pi Agent 会话执行{rebuildJob.result?.agent_model ? `：${rebuildJob.result.agent_model}` : ''}</span><Link to={`/agent?view=sessions&session=${encodeURIComponent(rebuildJob.agent_session_id)}`}>查看思考、工具调用与完整会话</Link></div> : null}
+            {rebuildJob.agent_session_id ? <div className="writer-agent-task-link"><span>本次角色图鉴分析正在右侧统一 Pi Agent 会话中执行{rebuildJob.result?.agent_model ? `：${rebuildJob.result.agent_model}` : ''}</span></div> : null}
             {(rebuildJob.logs || []).length || rebuildJob.status === 'running' ? <article className="card character-rebuild-log">
                 <div className="card-header"><div><div className="section-label">CHARACTER ANALYSIS TRACE</div><div className="card-title">角色图鉴分析日志</div></div><Badge tone={rebuildJob.status === 'failed' ? 'red' : rebuildJob.status === 'completed' ? 'green' : 'blue'}>{rebuildJob.stage} · {rebuildJob.progress || 0}%</Badge></div>
                 <div className="character-rebuild-progress"><span style={{ width: `${rebuildJob.progress || 0}%` }} /></div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createAgentSession, fetchAgentPreferences, fetchAgentSessions, fetchFileContent, saveProjectFile } from '../api.js'
 
 const TYPE_META = {
@@ -9,6 +9,8 @@ const TYPE_META = {
     setting: { label: '设定', tone: 'fixed', prompts: ['检查设定冲突', '补全规则边界', '分析设定可用性', '检查与正文一致性'] },
     document: { label: '项目文档', tone: 'fixed', prompts: ['讨论这份文档', '检查内容完整性', '提出优化建议'] },
 } as const
+
+const documentCacheKey = (path: string) => `webnovel-writer.document.${sessionStorage.getItem('webnovel-writer.selected-project-root') || 'unselected'}.${path}`
 
 function documentType(path: string): keyof typeof TYPE_META {
     const normalized = path.replaceAll('\\', '/')
@@ -21,6 +23,8 @@ function documentType(path: string): keyof typeof TYPE_META {
 
 export default function ProjectDocumentEditor({ path }: { path: string }) {
     const navigate = useNavigate()
+    const [searchParams] = useSearchParams()
+    const workspaceId = searchParams.get('workspace') || 'main'
     const editorRef = useRef<HTMLTextAreaElement | null>(null)
     const [content, setContent] = useState('')
     const [baseHash, setBaseHash] = useState('')
@@ -42,14 +46,32 @@ export default function ProjectDocumentEditor({ path }: { path: string }) {
         return `文档讨论·${path.split('/').at(-1)}`
     }, [path, type])
 
-    const load = () => {
+    const load = (discardCache = false) => {
         setBusy(true); setError(''); setMessage('')
         fetchFileContent(path).then(value => {
-            setContent(value.content || ''); setBaseHash(value.content_hash || ''); setDirty(false); setSelectionLength(0)
+            let cached: { content?: string; baseHash?: string } | null = null
+            if (discardCache) sessionStorage.removeItem(documentCacheKey(path))
+            else try { cached = JSON.parse(sessionStorage.getItem(documentCacheKey(path)) || 'null') } catch { /* ignore malformed cache */ }
+            if (cached && typeof cached.content === 'string') {
+                setContent(cached.content)
+                setBaseHash(String(cached.baseHash || value.content_hash || ''))
+                setDirty(cached.content !== (value.content || ''))
+                setMessage(cached.baseHash && cached.baseHash !== value.content_hash
+                    ? '已恢复未保存内容，但磁盘文件在此期间发生变化；保存前请核对，冲突时可重新载入磁盘版本。'
+                    : '已恢复这个文件的未保存内容')
+            } else {
+                setContent(value.content || ''); setBaseHash(value.content_hash || ''); setDirty(false)
+            }
+            setSelectionLength(0)
         }).catch(err => setError(err.message)).finally(() => setBusy(false))
     }
 
-    useEffect(load, [path])
+    useEffect(() => load(false), [path])
+    useEffect(() => {
+        if (!dirty) return
+        try { sessionStorage.setItem(documentCacheKey(path), JSON.stringify({ content, baseHash })) }
+        catch { /* storage quota/private mode */ }
+    }, [baseHash, content, dirty, path])
     useEffect(() => {
         const warn = event => { if (dirty) { event.preventDefault(); event.returnValue = '' } }
         window.addEventListener('beforeunload', warn)
@@ -60,7 +82,7 @@ export default function ProjectDocumentEditor({ path }: { path: string }) {
         setBusy(true); setError(''); setMessage('')
         try {
             const result = await saveProjectFile(path, content, baseHash)
-            setBaseHash(result.content_hash); setDirty(false); setMessage('文件已保存')
+            setBaseHash(result.content_hash); setDirty(false); sessionStorage.removeItem(documentCacheKey(path)); setMessage('文件已保存')
         } catch (err) { setError(err.message) } finally { setBusy(false) }
     }
 
@@ -77,12 +99,14 @@ export default function ProjectDocumentEditor({ path }: { path: string }) {
                 thinkingLevel: preferences.thinking_level || 'medium',
                 ...(hasModel ? { model: { provider: preferences.model_provider, modelId: preferences.model_id } } : {}),
             })
-            sessionStorage.setItem(`webnovel-writer.agent.composer.${session.id}`, `[引用文件] ${path}\n[文档类型] ${meta.label}\n${selectedText ? `[选区] ${editor!.selectionStart}-${editor!.selectionEnd}\n` : ''}\n[我的问题]\n${prompt}`)
+            const composerInput = `[引用文件] ${path}\n[文档类型] ${meta.label}\n${selectedText ? `[选区] ${editor!.selectionStart}-${editor!.selectionEnd}\n` : ''}\n[我的问题]\n${prompt}`
+            sessionStorage.setItem(`webnovel-writer.agent.composer.${session.id}.${workspaceId}`, composerInput)
             sessionStorage.setItem(`webnovel-writer.agent.reference.${session.id}`, JSON.stringify({
                 filePath: path, fileType: meta.label, selectedText: selectedText.slice(0, 30_000),
                 fileContent: content.slice(0, 80_000), start: editor?.selectionStart || 0, end: editor?.selectionEnd || 0,
             }))
-            navigate(`/agent?view=workbench&file=${encodeURIComponent(path)}&session=${encodeURIComponent(session.id)}`, { replace: true })
+            window.dispatchEvent(new CustomEvent('webnovel-agent-handoff', { detail: { sessionId: session.id, input: composerInput } }))
+            navigate(`/agent?view=workbench&workspace=${encodeURIComponent(workspaceId)}&file=${encodeURIComponent(path)}&session=${encodeURIComponent(session.id)}`, { replace: true })
             setMessage('已在右侧打开 Pi Agent；可修改问题后手动发送')
         } catch (err) { setError(err.message); setMessage('') } finally { setBusy(false) }
     }
@@ -90,7 +114,7 @@ export default function ProjectDocumentEditor({ path }: { path: string }) {
     return <section className="project-document-workbench">
         <div className="writer-panel document-context-bar">
             <div><span className={`writer-mode-badge ${meta.tone}`}>{meta.label}</span><strong>{path}</strong><small>{dirty ? '有未保存修改' : '已与磁盘同步'}</small></div>
-            <div className="writer-row"><button type="button" disabled={busy || !dirty} className={dirty ? 'primary' : ''} onClick={save}>保存文件</button><button type="button" disabled={busy} onClick={load}>重新载入</button></div>
+            <div className="writer-row"><button type="button" disabled={busy || !dirty} className={dirty ? 'primary' : ''} onClick={save}>保存文件</button><button type="button" disabled={busy} onClick={() => { if (!dirty || window.confirm('确认放弃这个文件的未保存修改并重新载入磁盘内容？')) load(true) }}>重新载入</button></div>
         </div>
         {error && <div className="writer-notice error">{error}</div>}
         {message && <div className="writer-notice success">{message}</div>}

@@ -14118,7 +14118,7 @@ var require_mime_types = __commonJS({
   "node_modules/mime-types/index.js"(exports2) {
     "use strict";
     var db = require_mime_db();
-    var extname2 = require("path").extname;
+    var extname3 = require("path").extname;
     var mimeScore = require_mimeScore();
     var EXTRACT_TYPE_REGEXP = /^\s*([^;\s]*)(?:;|\s|$)/;
     var TEXT_TYPE_REGEXP = /^text\//i;
@@ -14174,7 +14174,7 @@ var require_mime_types = __commonJS({
       if (!path || typeof path !== "string") {
         return false;
       }
-      var extension2 = extname2("x." + path).toLowerCase().slice(1);
+      var extension2 = extname3("x." + path).toLowerCase().slice(1);
       if (!extension2) {
         return false;
       }
@@ -14377,7 +14377,7 @@ var require_type_is = __commonJS({
 // node_modules/depd/index.js
 var require_depd = __commonJS({
   "node_modules/depd/index.js"(exports2, module2) {
-    var relative7 = require("path").relative;
+    var relative11 = require("path").relative;
     module2.exports = depd;
     var basePath = process.cwd();
     function containsNamespace(str, namespace) {
@@ -14569,7 +14569,7 @@ var require_depd = __commonJS({
       return formatted;
     }
     function formatLocation(callSite) {
-      return relative7(basePath, callSite[0]) + ":" + callSite[1] + ":" + callSite[2];
+      return relative11(basePath, callSite[0]) + ":" + callSite[1] + ":" + callSite[2];
     }
     function getStack() {
       var limit = Error.stackTraceLimit;
@@ -19465,11 +19465,11 @@ var require_send = __commonJS({
     var { parseBytesRange } = require_parseBytesRange();
     var { parseTokenList } = require_parseTokenList();
     var { createHttpError } = require_createHttpError();
-    var extname2 = path.extname;
-    var join16 = path.join;
+    var extname3 = path.extname;
+    var join18 = path.join;
     var normalize3 = path.normalize;
-    var resolve9 = path.resolve;
-    var sep3 = path.sep;
+    var resolve14 = path.resolve;
+    var sep6 = path.sep;
     var Readable2 = stream.Readable;
     var BYTES_RANGE_REGEXP = /^ *bytes=/;
     var MAX_MAXAGE = 60 * 60 * 24 * 365 * 1e3;
@@ -19515,7 +19515,7 @@ var require_send = __commonJS({
       const lastModified = options.lastModified !== void 0 ? Boolean(options.lastModified) : true;
       const maxage = normalizeMaxAge(options.maxAge ?? options.maxage);
       const maxContentRangeChunkSize = options.maxContentRangeChunkSize !== void 0 ? Number(options.maxContentRangeChunkSize) : null;
-      const root = options.root ? resolve9(options.root) : null;
+      const root = options.root ? resolve14(options.root) : null;
       const highWaterMark = Number.isSafeInteger(options.highWaterMark) && options.highWaterMark > 0 ? options.highWaterMark : null;
       return {
         acceptRanges,
@@ -19546,21 +19546,21 @@ var require_send = __commonJS({
       let parts;
       if (root !== null) {
         if (path2) {
-          path2 = normalize3("." + sep3 + path2);
+          path2 = normalize3("." + sep6 + path2);
         }
         if (UP_PATH_REGEXP.test(path2)) {
           debug('malicious path "%s"', path2);
           return { statusCode: 403 };
         }
-        parts = path2.split(sep3);
-        path2 = normalize3(join16(root, path2));
+        parts = path2.split(sep6);
+        path2 = normalize3(join18(root, path2));
       } else {
         if (UP_PATH_REGEXP.test(path2)) {
           debug('malicious path "%s"', path2);
           return { statusCode: 403 };
         }
-        parts = normalize3(path2).split(sep3);
-        path2 = resolve9(path2);
+        parts = normalize3(path2).split(sep6);
+        path2 = resolve14(path2);
       }
       return { path: path2, parts };
     }
@@ -19656,9 +19656,9 @@ var require_send = __commonJS({
       );
     }
     function tryStat(path2) {
-      return new Promise((resolve10) => {
-        fs.stat(path2, function onstat(error51, stat6) {
-          resolve10({ error: error51, stat: stat6 });
+      return new Promise((resolve15) => {
+        fs.stat(path2, function onstat(error51, stat8) {
+          resolve15({ error: error51, stat: stat8 });
         });
       });
     }
@@ -19693,7 +19693,7 @@ var require_send = __commonJS({
           return sendError(500, err);
       }
     }
-    function sendNotModified(headers, path2, stat6) {
+    function sendNotModified(headers, path2, stat8) {
       debug("not modified");
       delete headers["Content-Encoding"];
       delete headers["Content-Language"];
@@ -19706,11 +19706,11 @@ var require_send = __commonJS({
         stream: Readable2.from(""),
         // metadata
         type: "file",
-        metadata: { path: path2, stat: stat6 }
+        metadata: { path: path2, stat: stat8 }
       };
     }
-    function sendFileDirectly(request, path2, stat6, options) {
-      let len = stat6.size;
+    function sendFileDirectly(request, path2, stat8, options) {
+      let len = stat8.size;
       let offset = options.start ?? 0;
       let statusCode = 200;
       const headers = {};
@@ -19728,12 +19728,12 @@ var require_send = __commonJS({
         headers["Cache-Control"] = cacheControl;
       }
       if (options.lastModified) {
-        const modified = stat6.mtime.toUTCString();
+        const modified = stat8.mtime.toUTCString();
         debug("modified %s", modified);
         headers["Last-Modified"] = modified;
       }
       if (options.etag) {
-        const etag = 'W/"' + stat6.size.toString(16) + "-" + stat6.mtime.getTime().toString(16) + '"';
+        const etag = 'W/"' + stat8.size.toString(16) + "-" + stat8.mtime.getTime().toString(16) + '"';
         debug("etag %s", etag);
         headers.ETag = etag;
       }
@@ -19752,7 +19752,7 @@ var require_send = __commonJS({
           return sendError(412);
         }
         if (isNotModifiedFailure(request, headers)) {
-          return sendNotModified(headers, path2, stat6);
+          return sendNotModified(headers, path2, stat8);
         }
       }
       len = Math.max(0, len - offset);
@@ -19794,7 +19794,7 @@ var require_send = __commonJS({
           stream: Readable2.from(""),
           // metadata
           type: "file",
-          metadata: { path: path2, stat: stat6 }
+          metadata: { path: path2, stat: stat8 }
         };
       }
       const stream2 = fs.createReadStream(path2, {
@@ -19808,7 +19808,7 @@ var require_send = __commonJS({
         stream: stream2,
         // metadata
         type: "file",
-        metadata: { path: path2, stat: stat6 }
+        metadata: { path: path2, stat: stat8 }
       };
     }
     function sendRedirect(path2, options) {
@@ -19836,14 +19836,14 @@ var require_send = __commonJS({
       let err;
       for (let i = 0; i < options.index.length; i++) {
         const index = options.index[i];
-        const p = join16(path2, index);
-        const { error: error51, stat: stat6 } = await tryStat(p);
+        const p = join18(path2, index);
+        const { error: error51, stat: stat8 } = await tryStat(p);
         if (error51) {
           err = error51;
           continue;
         }
-        if (stat6.isDirectory()) continue;
-        return sendFileDirectly(request, p, stat6, options);
+        if (stat8.isDirectory()) continue;
+        return sendFileDirectly(request, p, stat8, options);
       }
       if (err) {
         return sendStatError(err);
@@ -19851,22 +19851,22 @@ var require_send = __commonJS({
       return sendError(404);
     }
     async function sendFile(request, path2, options) {
-      const { error: error51, stat: stat6 } = await tryStat(path2);
-      if (error51 && error51.code === "ENOENT" && !extname2(path2) && path2[path2.length - 1] !== sep3) {
+      const { error: error51, stat: stat8 } = await tryStat(path2);
+      if (error51 && error51.code === "ENOENT" && !extname3(path2) && path2[path2.length - 1] !== sep6) {
         let err = error51;
         for (let i = 0; i < options.extensions.length; i++) {
           const extension = options.extensions[i];
           const p = path2 + "." + extension;
-          const { error: error52, stat: stat7 } = await tryStat(p);
+          const { error: error52, stat: stat9 } = await tryStat(p);
           if (error52) {
             err = error52;
             continue;
           }
-          if (stat7.isDirectory()) {
+          if (stat9.isDirectory()) {
             err = null;
             continue;
           }
-          return sendFileDirectly(request, p, stat7, options);
+          return sendFileDirectly(request, p, stat9, options);
         }
         if (err) {
           return sendStatError(err);
@@ -19874,8 +19874,8 @@ var require_send = __commonJS({
         return sendError(404);
       }
       if (error51) return sendStatError(error51);
-      if (stat6.isDirectory()) return sendRedirect(path2, options);
-      return sendFileDirectly(request, path2, stat6, options);
+      if (stat8.isDirectory()) return sendRedirect(path2, options);
+      return sendFileDirectly(request, path2, stat8, options);
     }
     async function send(request, _path, options) {
       const opts = normalizeOptions(options);
@@ -20624,41 +20624,41 @@ var require_queue = __commonJS({
       queue.drained = drained;
       return queue;
       function push(value) {
-        var p = new Promise(function(resolve9, reject) {
+        var p = new Promise(function(resolve14, reject) {
           pushCb(value, function(err, result) {
             if (err) {
               reject(err);
               return;
             }
-            resolve9(result);
+            resolve14(result);
           });
         });
         p.catch(noop);
         return p;
       }
       function unshift(value) {
-        var p = new Promise(function(resolve9, reject) {
+        var p = new Promise(function(resolve14, reject) {
           unshiftCb(value, function(err, result) {
             if (err) {
               reject(err);
               return;
             }
-            resolve9(result);
+            resolve14(result);
           });
         });
         p.catch(noop);
         return p;
       }
       function drained() {
-        var p = new Promise(function(resolve9) {
+        var p = new Promise(function(resolve14) {
           process.nextTick(function() {
             if (queue.idle()) {
-              resolve9();
+              resolve14();
             } else {
               var previousDrain = queue.drain;
               queue.drain = function() {
                 if (typeof previousDrain === "function") previousDrain();
-                resolve9();
+                resolve14();
                 queue.drain = previousDrain;
               };
             }
@@ -20996,7 +20996,7 @@ var require_static = __commonJS({
     var path = require("node:path");
     var { fileURLToPath } = require("node:url");
     var { statSync } = require("node:fs");
-    var { basename: basename6 } = require("node:path");
+    var { basename: basename8 } = require("node:path");
     var { glob } = require_index_min();
     var fp = require_fastify_plugin();
     var send = require_send2();
@@ -21021,7 +21021,7 @@ var require_static = __commonJS({
       deflate: ".deflate"
     };
     function contentDisposition(filename) {
-      return create(basename6(filename));
+      return create(basename8(filename));
     }
     async function fastifyStatic(fastify, opts) {
       const suppressWarning = opts.suppressWarning ?? false;
@@ -21151,8 +21151,8 @@ var require_static = __commonJS({
               }
             }
           }
-          for (const [dirname10, rootPath] of indexDirs.entries()) {
-            const pathname = dirname10 + (dirname10.endsWith("/") ? "" : "/");
+          for (const [dirname14, rootPath] of indexDirs.entries()) {
+            const pathname = dirname14 + (dirname14.endsWith("/") ? "" : "/");
             const file2 = "/" + pathname.replace(prefix, "");
             setUpHeadAndGet(routeOpts, pathname, file2, rootPath);
             if (opts.redirect === true) {
@@ -21830,8 +21830,8 @@ var require_create_promise = __commonJS({
         reject: null,
         promise: null
       };
-      obj.promise = new Promise((resolve9, reject) => {
-        obj.resolve = resolve9;
+      obj.promise = new Promise((resolve14, reject) => {
+        obj.resolve = resolve14;
         obj.reject = reject;
       });
       return obj;
@@ -22100,11 +22100,11 @@ var require_thenify = __commonJS({
         return;
       }
       debug("thenify");
-      return (resolve9, reject) => {
+      return (resolve14, reject) => {
         const p = this._loadRegistered();
         return p.then(() => {
           this[kThenifyDoNotWrap] = true;
-          return resolve9(this._server);
+          return resolve14(this._server);
         }, reject);
       };
     }
@@ -22241,12 +22241,12 @@ var require_avvio = __commonJS({
     inherits(Boot, EE);
     if ("asyncDispose" in Symbol) {
       Boot.prototype[Symbol.asyncDispose] = function() {
-        return new Promise((resolve9, reject) => {
+        return new Promise((resolve14, reject) => {
           this.close((err) => {
             if (err) {
               return reject(err);
             }
-            resolve9();
+            resolve14();
           });
         });
       };
@@ -22393,12 +22393,12 @@ var require_avvio = __commonJS({
           throw new AVV_ERR_CALLBACK_NOT_FN("close", typeof func);
         }
       } else {
-        promise2 = new Promise(function(resolve9, reject) {
+        promise2 = new Promise(function(resolve14, reject) {
           func = function(err) {
             if (err) {
               return reject(err);
             }
-            resolve9();
+            resolve14();
           };
         });
       }
@@ -22418,7 +22418,7 @@ var require_avvio = __commonJS({
         queueMicrotask(this.start.bind(this));
         return;
       }
-      return new Promise((resolve9, reject) => {
+      return new Promise((resolve14, reject) => {
         this._readyQ.push(readyPromiseCB);
         this.start();
         const relativeContext = this._current[0].server;
@@ -22426,7 +22426,7 @@ var require_avvio = __commonJS({
           if (err) {
             reject(err);
           } else {
-            resolve9(relativeContext);
+            resolve14(relativeContext);
           }
           process.nextTick(done);
         }
@@ -23806,8 +23806,8 @@ var require_promise = __commonJS({
     var { kTestInternals } = require_symbols2();
     function withResolvers() {
       let res, rej;
-      const promise2 = new Promise((resolve9, reject) => {
-        res = resolve9;
+      const promise2 = new Promise((resolve14, reject) => {
+        res = resolve14;
         rej = reject;
       });
       return { promise: promise2, resolve: res, reject: rej };
@@ -23906,15 +23906,15 @@ var require_server = __commonJS({
         if (cb === void 0) {
           const listening = listenPromise.call(this, server, listenOptions);
           return listening.then((address) => {
-            const { promise: promise2, resolve: resolve9 } = PonyPromise.withResolvers();
+            const { promise: promise2, resolve: resolve14 } = PonyPromise.withResolvers();
             if (host === "localhost") {
               multipleBindings.call(this, server, httpHandler, options, listenOptions, () => {
                 this[kState].listening = true;
-                resolve9(address);
+                resolve14(address);
                 onListenHookRunner(this);
               });
             } else {
-              resolve9(address);
+              resolve14(address);
               onListenHookRunner(this);
             }
             return promise2;
@@ -24041,7 +24041,7 @@ var require_server = __commonJS({
       }
       return this.ready().then(() => {
         if (this[kState].aborted) return;
-        const { promise: promise2, resolve: resolve9, reject } = PonyPromise.withResolvers();
+        const { promise: promise2, resolve: resolve14, reject } = PonyPromise.withResolvers();
         const errEventHandler = (err) => {
           cleanup();
           this[kState].listening = false;
@@ -24050,7 +24050,7 @@ var require_server = __commonJS({
         const listeningEventHandler = () => {
           cleanup();
           this[kState].listening = true;
-          resolve9(logServerAddress.call(
+          resolve14(logServerAddress.call(
             this,
             server,
             listenOptions.listenTextResolver || defaultResolveServerListeningText
@@ -27604,7 +27604,7 @@ var require_sonic_boom = __commonJS({
       if (!(this instanceof SonicBoom)) {
         return new SonicBoom(opts);
       }
-      let { fd, dest, minLength, maxLength, maxWrite, periodicFlush, sync, append = true, mkdir: mkdir12, retryEAGAIN, fsync, contentMode, mode } = opts || {};
+      let { fd, dest, minLength, maxLength, maxWrite, periodicFlush, sync, append = true, mkdir: mkdir15, retryEAGAIN, fsync, contentMode, mode } = opts || {};
       fd = fd || dest;
       this._len = 0;
       this.fd = -1;
@@ -27629,7 +27629,7 @@ var require_sonic_boom = __commonJS({
       this.append = append || false;
       this.mode = mode;
       this.retryEAGAIN = retryEAGAIN || (() => true);
-      this.mkdir = mkdir12 || false;
+      this.mkdir = mkdir15 || false;
       let fsWriteSync;
       let fsWrite;
       if (contentMode === kContentModeBuffer) {
@@ -28341,7 +28341,7 @@ var require_thread_stream = __commonJS({
     var { version: version2 } = require_package();
     var { EventEmitter: EventEmitter2 } = require("events");
     var { Worker } = require("worker_threads");
-    var { join: join16 } = require("path");
+    var { join: join18 } = require("path");
     var { pathToFileURL } = require("url");
     var { wait } = require_wait();
     var {
@@ -28392,7 +28392,7 @@ var require_thread_stream = __commonJS({
     function createWorker(stream, opts) {
       const { filename, workerData } = opts;
       const bundlerOverrides = "__bundlerPathsOverrides" in globalThis ? globalThis.__bundlerPathsOverrides : {};
-      const toExecute = bundlerOverrides["thread-stream-worker"] || join16(__dirname, "lib", "worker.js");
+      const toExecute = bundlerOverrides["thread-stream-worker"] || join18(__dirname, "lib", "worker.js");
       const worker = new Worker(toExecute, {
         ...opts.workerOpts,
         name: opts.workerOpts?.name || "thread-stream",
@@ -28858,9 +28858,9 @@ var require_transport = __commonJS({
   "node_modules/pino/lib/transport.js"(exports2, module2) {
     "use strict";
     var { createRequire } = require("module");
-    var { existsSync: existsSync12 } = require("node:fs");
+    var { existsSync: existsSync15 } = require("node:fs");
     var getCallers = require_caller();
-    var { join: join16, isAbsolute: isAbsolute3, sep: sep3 } = require("node:path");
+    var { join: join18, isAbsolute: isAbsolute5, sep: sep6 } = require("node:path");
     var { fileURLToPath } = require("node:url");
     var sleep = require_atomic_sleep();
     var onExit = require_on_exit_leak_free();
@@ -28932,7 +28932,7 @@ var require_transport = __commonJS({
           return false;
         }
       }
-      return isAbsolute3(path) && !existsSync12(path);
+      return isAbsolute5(path) && !existsSync15(path);
     }
     function stripQuotes(value) {
       const first = value[0];
@@ -29013,7 +29013,7 @@ var require_transport = __commonJS({
         throw new Error("only one of target or targets can be specified");
       }
       if (targets) {
-        target = bundlerOverrides["pino-worker"] || join16(__dirname, "worker.js");
+        target = bundlerOverrides["pino-worker"] || join18(__dirname, "worker.js");
         options.targets = targets.filter((dest) => dest.target).map((dest) => {
           return {
             ...dest,
@@ -29031,7 +29031,7 @@ var require_transport = __commonJS({
           });
         });
       } else if (pipeline) {
-        target = bundlerOverrides["pino-worker"] || join16(__dirname, "worker.js");
+        target = bundlerOverrides["pino-worker"] || join18(__dirname, "worker.js");
         options.pipelines = [pipeline.map((dest) => {
           return {
             ...dest,
@@ -29050,16 +29050,16 @@ var require_transport = __commonJS({
       return buildStream(fixTarget(target), options, worker, sync, name);
       function fixTarget(origin) {
         origin = bundlerOverrides[origin] || origin;
-        if (isAbsolute3(origin) || origin.indexOf("file://") === 0) {
+        if (isAbsolute5(origin) || origin.indexOf("file://") === 0) {
           return origin;
         }
         if (origin === "pino/file") {
-          return join16(__dirname, "..", "file.js");
+          return join18(__dirname, "..", "file.js");
         }
         let fixTarget2;
         for (const filePath of callers) {
           try {
-            const context = filePath === "node:repl" ? process.cwd() + sep3 : filePath;
+            const context = filePath === "node:repl" ? process.cwd() + sep6 : filePath;
             fixTarget2 = createRequire(context).resolve(origin);
             break;
           } catch (err) {
@@ -30034,7 +30034,7 @@ var require_safe_stable_stringify = __commonJS({
               return circularValue;
             }
             let res = "";
-            let join16 = ",";
+            let join18 = ",";
             const originalIndentation = indentation;
             if (Array.isArray(value)) {
               if (value.length === 0) {
@@ -30048,7 +30048,7 @@ var require_safe_stable_stringify = __commonJS({
                 indentation += spacer;
                 res += `
 ${indentation}`;
-                join16 = `,
+                join18 = `,
 ${indentation}`;
               }
               const maximumValuesToStringify = Math.min(value.length, maximumBreadth);
@@ -30056,13 +30056,13 @@ ${indentation}`;
               for (; i < maximumValuesToStringify - 1; i++) {
                 const tmp2 = stringifyFnReplacer(String(i), value, stack, replacer, spacer, indentation);
                 res += tmp2 !== void 0 ? tmp2 : "null";
-                res += join16;
+                res += join18;
               }
               const tmp = stringifyFnReplacer(String(i), value, stack, replacer, spacer, indentation);
               res += tmp !== void 0 ? tmp : "null";
               if (value.length - 1 > maximumBreadth) {
                 const removedKeys = value.length - maximumBreadth - 1;
-                res += `${join16}"... ${getItemCount(removedKeys)} not stringified"`;
+                res += `${join18}"... ${getItemCount(removedKeys)} not stringified"`;
               }
               if (spacer !== "") {
                 res += `
@@ -30083,7 +30083,7 @@ ${originalIndentation}`;
             let separator = "";
             if (spacer !== "") {
               indentation += spacer;
-              join16 = `,
+              join18 = `,
 ${indentation}`;
               whitespace = " ";
             }
@@ -30097,13 +30097,13 @@ ${indentation}`;
               const tmp = stringifyFnReplacer(key2, value, stack, replacer, spacer, indentation);
               if (tmp !== void 0) {
                 res += `${separator}${strEscape(key2)}:${whitespace}${tmp}`;
-                separator = join16;
+                separator = join18;
               }
             }
             if (keyLength > maximumBreadth) {
               const removedKeys = keyLength - maximumBreadth;
               res += `${separator}"...":${whitespace}"${getItemCount(removedKeys)} not stringified"`;
-              separator = join16;
+              separator = join18;
             }
             if (spacer !== "" && separator.length > 1) {
               res = `
@@ -30144,7 +30144,7 @@ ${originalIndentation}`;
             }
             const originalIndentation = indentation;
             let res = "";
-            let join16 = ",";
+            let join18 = ",";
             if (Array.isArray(value)) {
               if (value.length === 0) {
                 return "[]";
@@ -30157,7 +30157,7 @@ ${originalIndentation}`;
                 indentation += spacer;
                 res += `
 ${indentation}`;
-                join16 = `,
+                join18 = `,
 ${indentation}`;
               }
               const maximumValuesToStringify = Math.min(value.length, maximumBreadth);
@@ -30165,13 +30165,13 @@ ${indentation}`;
               for (; i < maximumValuesToStringify - 1; i++) {
                 const tmp2 = stringifyArrayReplacer(String(i), value[i], stack, replacer, spacer, indentation);
                 res += tmp2 !== void 0 ? tmp2 : "null";
-                res += join16;
+                res += join18;
               }
               const tmp = stringifyArrayReplacer(String(i), value[i], stack, replacer, spacer, indentation);
               res += tmp !== void 0 ? tmp : "null";
               if (value.length - 1 > maximumBreadth) {
                 const removedKeys = value.length - maximumBreadth - 1;
-                res += `${join16}"... ${getItemCount(removedKeys)} not stringified"`;
+                res += `${join18}"... ${getItemCount(removedKeys)} not stringified"`;
               }
               if (spacer !== "") {
                 res += `
@@ -30184,7 +30184,7 @@ ${originalIndentation}`;
             let whitespace = "";
             if (spacer !== "") {
               indentation += spacer;
-              join16 = `,
+              join18 = `,
 ${indentation}`;
               whitespace = " ";
             }
@@ -30193,7 +30193,7 @@ ${indentation}`;
               const tmp = stringifyArrayReplacer(key2, value[key2], stack, replacer, spacer, indentation);
               if (tmp !== void 0) {
                 res += `${separator}${strEscape(key2)}:${whitespace}${tmp}`;
-                separator = join16;
+                separator = join18;
               }
             }
             if (spacer !== "" && separator.length > 1) {
@@ -30251,20 +30251,20 @@ ${originalIndentation}`;
               indentation += spacer;
               let res2 = `
 ${indentation}`;
-              const join17 = `,
+              const join19 = `,
 ${indentation}`;
               const maximumValuesToStringify = Math.min(value.length, maximumBreadth);
               let i = 0;
               for (; i < maximumValuesToStringify - 1; i++) {
                 const tmp2 = stringifyIndent(String(i), value[i], stack, spacer, indentation);
                 res2 += tmp2 !== void 0 ? tmp2 : "null";
-                res2 += join17;
+                res2 += join19;
               }
               const tmp = stringifyIndent(String(i), value[i], stack, spacer, indentation);
               res2 += tmp !== void 0 ? tmp : "null";
               if (value.length - 1 > maximumBreadth) {
                 const removedKeys = value.length - maximumBreadth - 1;
-                res2 += `${join17}"... ${getItemCount(removedKeys)} not stringified"`;
+                res2 += `${join19}"... ${getItemCount(removedKeys)} not stringified"`;
               }
               res2 += `
 ${originalIndentation}`;
@@ -30280,16 +30280,16 @@ ${originalIndentation}`;
               return '"[Object]"';
             }
             indentation += spacer;
-            const join16 = `,
+            const join18 = `,
 ${indentation}`;
             let res = "";
             let separator = "";
             let maximumPropertiesToStringify = Math.min(keyLength, maximumBreadth);
             if (isTypedArrayWithEntries(value)) {
-              res += stringifyTypedArray(value, join16, maximumBreadth);
+              res += stringifyTypedArray(value, join18, maximumBreadth);
               keys = keys.slice(value.length);
               maximumPropertiesToStringify -= value.length;
-              separator = join16;
+              separator = join18;
             }
             if (deterministic) {
               keys = sort(keys, comparator);
@@ -30300,13 +30300,13 @@ ${indentation}`;
               const tmp = stringifyIndent(key2, value[key2], stack, spacer, indentation);
               if (tmp !== void 0) {
                 res += `${separator}${strEscape(key2)}: ${tmp}`;
-                separator = join16;
+                separator = join18;
               }
             }
             if (keyLength > maximumBreadth) {
               const removedKeys = keyLength - maximumBreadth;
               res += `${separator}"...": "${getItemCount(removedKeys)} not stringified"`;
-              separator = join16;
+              separator = join18;
             }
             if (separator !== "") {
               res = `
@@ -37353,7 +37353,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve9.call(this, root, ref);
+      let _sch = resolve14.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a3 = root.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
         const { schemaId } = this.opts;
@@ -37380,7 +37380,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve9(root, ref) {
+    function resolve14(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -38011,7 +38011,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve9(baseURI, relativeURI, options) {
+    function resolve14(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const { parsed: baseParsed, malformedAuthorityOrPort: baseMalformed } = parseWithStatus(baseURI, schemelessOptions);
       const { parsed: relativeParsed, malformedAuthorityOrPort: relativeMalformed } = parseWithStatus(relativeURI, schemelessOptions);
@@ -38022,49 +38022,49 @@ var require_fast_uri = __commonJS({
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
-    function resolveComponent(base, relative7, options, skipNormalization) {
+    function resolveComponent(base, relative11, options, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
         base = parse4(serialize(base, options), options);
-        relative7 = parse4(serialize(relative7, options), options);
+        relative11 = parse4(serialize(relative11, options), options);
       }
       options = options || {};
-      if (!options.tolerant && relative7.scheme) {
-        target.scheme = relative7.scheme;
-        target.userinfo = relative7.userinfo;
-        target.host = relative7.host;
-        target.port = relative7.port;
-        target.path = removeDotSegments(relative7.path || "");
-        target.query = relative7.query;
+      if (!options.tolerant && relative11.scheme) {
+        target.scheme = relative11.scheme;
+        target.userinfo = relative11.userinfo;
+        target.host = relative11.host;
+        target.port = relative11.port;
+        target.path = removeDotSegments(relative11.path || "");
+        target.query = relative11.query;
       } else {
-        if (relative7.userinfo !== void 0 || relative7.host !== void 0 || relative7.port !== void 0) {
-          target.userinfo = relative7.userinfo;
-          target.host = relative7.host;
-          target.port = relative7.port;
-          target.path = removeDotSegments(relative7.path || "");
-          target.query = relative7.query;
+        if (relative11.userinfo !== void 0 || relative11.host !== void 0 || relative11.port !== void 0) {
+          target.userinfo = relative11.userinfo;
+          target.host = relative11.host;
+          target.port = relative11.port;
+          target.path = removeDotSegments(relative11.path || "");
+          target.query = relative11.query;
         } else {
-          if (!relative7.path) {
+          if (!relative11.path) {
             target.path = base.path;
-            if (relative7.query !== void 0) {
-              target.query = relative7.query;
+            if (relative11.query !== void 0) {
+              target.query = relative11.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative7.path[0] === "/") {
-              target.path = removeDotSegments(relative7.path);
+            if (relative11.path[0] === "/") {
+              target.path = removeDotSegments(relative11.path);
             } else {
               if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
-                target.path = "/" + relative7.path;
+                target.path = "/" + relative11.path;
               } else if (!base.path) {
-                target.path = relative7.path;
+                target.path = relative11.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative7.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative11.path;
               }
               target.path = removeDotSegments(target.path);
             }
-            target.query = relative7.query;
+            target.query = relative11.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -38072,7 +38072,7 @@ var require_fast_uri = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative7.fragment;
+      target.fragment = relative11.fragment;
       return target;
     }
     function equal(uriA, uriB, options) {
@@ -38295,7 +38295,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize: normalize3,
-      resolve: resolve9,
+      resolve: resolve14,
       resolveComponent,
       equal,
       serialize,
@@ -42903,17 +42903,17 @@ var require_utils2 = __commonJS({
         BYTE_HEX[i] = "%" + HEX_DIGITS[i >> 4] + HEX_DIGITS[i & 15];
       }
     }
-    function isEscapeSafe(cp3) {
-      return cp3 >= 48 && cp3 <= 57 || cp3 >= 65 && cp3 <= 90 || cp3 >= 97 && cp3 <= 122 || cp3 === 42 || cp3 === 43 || cp3 === 45 || cp3 === 46 || cp3 === 47 || cp3 === 64 || cp3 === 95;
+    function isEscapeSafe(cp4) {
+      return cp4 >= 48 && cp4 <= 57 || cp4 >= 65 && cp4 <= 90 || cp4 >= 97 && cp4 <= 122 || cp4 === 42 || cp4 === 43 || cp4 === 45 || cp4 === 46 || cp4 === 47 || cp4 === 64 || cp4 === 95;
     }
-    function percentEncodeNonAscii(cp3) {
-      if (cp3 < 2048) {
-        return BYTE_HEX[192 | cp3 >> 6] + BYTE_HEX[128 | cp3 & 63];
+    function percentEncodeNonAscii(cp4) {
+      if (cp4 < 2048) {
+        return BYTE_HEX[192 | cp4 >> 6] + BYTE_HEX[128 | cp4 & 63];
       }
-      if (cp3 < 65536) {
-        return BYTE_HEX[224 | cp3 >> 12] + BYTE_HEX[128 | cp3 >> 6 & 63] + BYTE_HEX[128 | cp3 & 63];
+      if (cp4 < 65536) {
+        return BYTE_HEX[224 | cp4 >> 12] + BYTE_HEX[128 | cp4 >> 6 & 63] + BYTE_HEX[128 | cp4 & 63];
       }
-      return BYTE_HEX[240 | cp3 >> 18] + BYTE_HEX[128 | cp3 >> 12 & 63] + BYTE_HEX[128 | cp3 >> 6 & 63] + BYTE_HEX[128 | cp3 & 63];
+      return BYTE_HEX[240 | cp4 >> 18] + BYTE_HEX[128 | cp4 >> 12 & 63] + BYTE_HEX[128 | cp4 >> 6 & 63] + BYTE_HEX[128 | cp4 & 63];
     }
     function normalizePathEncoding(input) {
       let output = "";
@@ -43295,7 +43295,7 @@ var require_fast_uri2 = __commonJS({
       }
       return uri;
     }
-    function resolve9(baseURI, relativeURI, options) {
+    function resolve14(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const { parsed: baseParsed, malformedAuthorityOrPort: baseMalformed } = parseWithStatus(baseURI, schemelessOptions);
       const { parsed: relativeParsed, malformedAuthorityOrPort: relativeMalformed } = parseWithStatus(relativeURI, schemelessOptions);
@@ -43306,49 +43306,49 @@ var require_fast_uri2 = __commonJS({
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
-    function resolveComponent(base, relative7, options, skipNormalization) {
+    function resolveComponent(base, relative11, options, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
         base = parse4(serialize(base, options), options);
-        relative7 = parse4(serialize(relative7, options), options);
+        relative11 = parse4(serialize(relative11, options), options);
       }
       options = options || {};
-      if (!options.tolerant && relative7.scheme) {
-        target.scheme = relative7.scheme;
-        target.userinfo = relative7.userinfo;
-        target.host = relative7.host;
-        target.port = relative7.port;
-        target.path = removeDotSegments(relative7.path || "");
-        target.query = relative7.query;
+      if (!options.tolerant && relative11.scheme) {
+        target.scheme = relative11.scheme;
+        target.userinfo = relative11.userinfo;
+        target.host = relative11.host;
+        target.port = relative11.port;
+        target.path = removeDotSegments(relative11.path || "");
+        target.query = relative11.query;
       } else {
-        if (relative7.userinfo !== void 0 || relative7.host !== void 0 || relative7.port !== void 0) {
-          target.userinfo = relative7.userinfo;
-          target.host = relative7.host;
-          target.port = relative7.port;
-          target.path = removeDotSegments(relative7.path || "");
-          target.query = relative7.query;
+        if (relative11.userinfo !== void 0 || relative11.host !== void 0 || relative11.port !== void 0) {
+          target.userinfo = relative11.userinfo;
+          target.host = relative11.host;
+          target.port = relative11.port;
+          target.path = removeDotSegments(relative11.path || "");
+          target.query = relative11.query;
         } else {
-          if (!relative7.path) {
+          if (!relative11.path) {
             target.path = base.path;
-            if (relative7.query !== void 0) {
-              target.query = relative7.query;
+            if (relative11.query !== void 0) {
+              target.query = relative11.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative7.path[0] === "/") {
-              target.path = removeDotSegments(relative7.path);
+            if (relative11.path[0] === "/") {
+              target.path = removeDotSegments(relative11.path);
             } else {
               if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
-                target.path = "/" + relative7.path;
+                target.path = "/" + relative11.path;
               } else if (!base.path) {
-                target.path = relative7.path;
+                target.path = relative11.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative7.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative11.path;
               }
               target.path = removeDotSegments(target.path);
             }
-            target.query = relative7.query;
+            target.query = relative11.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -43356,7 +43356,7 @@ var require_fast_uri2 = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative7.fragment;
+      target.fragment = relative11.fragment;
       return target;
     }
     function equal(uriA, uriB, options) {
@@ -43578,7 +43578,7 @@ var require_fast_uri2 = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize: normalize3,
-      resolve: resolve9,
+      resolve: resolve14,
       resolveComponent,
       equal,
       serialize,
@@ -53391,7 +53391,7 @@ var require_parse_url = __commonJS({
 var require_form_data = __commonJS({
   "node_modules/light-my-request/lib/form-data.js"(exports2, module2) {
     "use strict";
-    var { randomUUID: randomUUID8 } = require("node:crypto");
+    var { randomUUID: randomUUID10 } = require("node:crypto");
     var { Readable: Readable2 } = require("node:stream");
     var textEncoder;
     function isFormDataLike(payload2) {
@@ -53399,7 +53399,7 @@ var require_form_data = __commonJS({
     }
     function formDataToStream(formdata) {
       textEncoder = textEncoder ?? new TextEncoder();
-      const boundary = `----formdata-${randomUUID8()}`;
+      const boundary = `----formdata-${randomUUID10()}`;
       const prefix = `--${boundary}\r
 Content-Disposition: form-data`;
       const escape2 = (str) => str.replace(/\n/g, "%0A").replace(/\r/g, "%0D").replace(/"/g, "%22");
@@ -54902,9 +54902,9 @@ var require_light_my_request = __commonJS({
         const res = new Response(req, callback);
         return makeRequest(dispatchFunc, server, req, res);
       } else {
-        return new Promise((resolve9, reject) => {
+        return new Promise((resolve14, reject) => {
           const req = new RequestConstructor(options);
-          const res = new Response(req, resolve9, reject);
+          const res = new Response(req, resolve14, reject);
           makeRequest(dispatchFunc, server, req, res);
         });
       }
@@ -55834,8 +55834,8 @@ ${body}`);
 
 // src/cli.ts
 var import_node_child_process2 = require("node:child_process");
-var import_node_fs12 = require("node:fs");
-var import_node_path16 = require("node:path");
+var import_node_fs15 = require("node:fs");
+var import_node_path19 = require("node:path");
 
 // node_modules/commander/esm.mjs
 var import_index = __toESM(require_commander(), 1);
@@ -55968,11 +55968,11 @@ async function useProject(projectRoot, workspace = process.cwd()) {
 }
 
 // src/server/app.ts
-var import_node_crypto9 = require("node:crypto");
-var import_node_fs11 = require("node:fs");
-var import_promises17 = require("node:fs/promises");
+var import_node_crypto11 = require("node:crypto");
+var import_node_fs14 = require("node:fs");
+var import_promises19 = require("node:fs/promises");
 var import_node_sqlite10 = require("node:sqlite");
-var import_node_path15 = require("node:path");
+var import_node_path18 = require("node:path");
 var import_cors = __toESM(require_cors(), 1);
 var import_sensible = __toESM(require_sensible(), 1);
 var import_static = __toESM(require_static(), 1);
@@ -56130,10 +56130,10 @@ var ReaddirpStream = class extends import_node_stream.Readable {
   }
   async _formatEntry(dirent, path) {
     let entry;
-    const basename6 = this._isDirent ? dirent.name : dirent;
+    const basename8 = this._isDirent ? dirent.name : dirent;
     try {
-      const fullPath = (0, import_node_path3.resolve)((0, import_node_path3.join)(path, basename6));
-      entry = { path: (0, import_node_path3.relative)(this._root, fullPath), fullPath, basename: basename6 };
+      const fullPath = (0, import_node_path3.resolve)((0, import_node_path3.join)(path, basename8));
+      entry = { path: (0, import_node_path3.relative)(this._root, fullPath), fullPath, basename: basename8 };
       entry[this._statsProp] = this._isDirent ? dirent : await this._stat(fullPath);
     } catch (err) {
       this._onError(err);
@@ -56672,9 +56672,9 @@ var NodeFsHandler = class {
   _watchWithNodeFs(path, listener) {
     const opts = this.fsw.options;
     const directory = sysPath.dirname(path);
-    const basename6 = sysPath.basename(path);
+    const basename8 = sysPath.basename(path);
     const parent = this.fsw._getWatchedDir(directory);
-    parent.add(basename6);
+    parent.add(basename8);
     const absolutePath = sysPath.resolve(path);
     const options = {
       persistent: opts.persistent
@@ -56684,7 +56684,7 @@ var NodeFsHandler = class {
     let closer;
     if (opts.usePolling) {
       const enableBin = opts.interval !== opts.binaryInterval;
-      options.interval = enableBin && isBinaryPath(basename6) ? opts.binaryInterval : opts.interval;
+      options.interval = enableBin && isBinaryPath(basename8) ? opts.binaryInterval : opts.interval;
       closer = setFsWatchFileListener(path, absolutePath, options, {
         listener,
         rawEmitter: this.fsw._emitRaw
@@ -56706,11 +56706,11 @@ var NodeFsHandler = class {
     if (this.fsw.closed) {
       return;
     }
-    const dirname10 = sysPath.dirname(file2);
-    const basename6 = sysPath.basename(file2);
-    const parent = this.fsw._getWatchedDir(dirname10);
+    const dirname14 = sysPath.dirname(file2);
+    const basename8 = sysPath.basename(file2);
+    const parent = this.fsw._getWatchedDir(dirname14);
     let prevStats = stats;
-    if (parent.has(basename6))
+    if (parent.has(basename8))
       return;
     const listener = async (path, newStats) => {
       if (!this.fsw._throttle(THROTTLE_MODE_WATCH, file2, 5))
@@ -56735,9 +56735,9 @@ var NodeFsHandler = class {
             prevStats = newStats2;
           }
         } catch (error51) {
-          this.fsw._remove(dirname10, basename6);
+          this.fsw._remove(dirname14, basename8);
         }
-      } else if (parent.has(basename6)) {
+      } else if (parent.has(basename8)) {
         const at = newStats.atimeMs;
         const mt = newStats.mtimeMs;
         if (!at || at <= mt || mt !== prevStats.mtimeMs) {
@@ -56831,7 +56831,7 @@ var NodeFsHandler = class {
         this._addToNodeFs(path, initialAdd, wh, depth + 1);
       }
     }).on(EV.ERROR, this._boundHandleError);
-    return new Promise((resolve9, reject) => {
+    return new Promise((resolve14, reject) => {
       if (!stream)
         return reject();
       stream.once(STR_END, () => {
@@ -56840,7 +56840,7 @@ var NodeFsHandler = class {
           return;
         }
         const wasThrottled = throttler ? throttler.clear() : false;
-        resolve9(void 0);
+        resolve14(void 0);
         previous.getChildren().filter((item) => {
           return item !== directory && !current.has(item);
         }).forEach((item) => {
@@ -56984,11 +56984,11 @@ function createPattern(matcher) {
       if (matcher.path === string4)
         return true;
       if (matcher.recursive) {
-        const relative7 = sysPath2.relative(matcher.path, string4);
-        if (!relative7) {
+        const relative11 = sysPath2.relative(matcher.path, string4);
+        if (!relative11) {
           return false;
         }
-        return !relative7.startsWith("..") && !sysPath2.isAbsolute(relative7);
+        return !relative11.startsWith("..") && !sysPath2.isAbsolute(relative11);
       }
       return false;
     };
@@ -57543,8 +57543,8 @@ var FSWatcher = class extends import_events.EventEmitter {
     }
     return this._userIgnored(path, stats);
   }
-  _isntIgnored(path, stat6) {
-    return !this._isIgnored(path, stat6);
+  _isntIgnored(path, stat8) {
+    return !this._isIgnored(path, stat8);
   }
   /**
    * Provides a set of common helpers and properties relating to symlink handling.
@@ -57680,6 +57680,9 @@ var AgentError = class extends Error {
     this.name = "AgentError";
   }
 };
+
+// src/agent/agent-routes.ts
+var import_node_path6 = require("node:path");
 
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
@@ -72353,7 +72356,6 @@ function projectPlotMemory(state2, chapter, artifacts) {
 }
 async function commitStoryDraft(options) {
   const { projectRoot, chapter, draft, chapterPath } = options, artifacts = normalizeCommitArtifacts(options.artifacts);
-  if (Number(draft.review.blocking_count || 0) > 0) throw new AgentError("agent_bad_request", "\u5BA1\u67E5\u4ECD\u6709 blocking issue\uFF0C\u4E0D\u80FD\u63D0\u4EA4", 409);
   if (artifacts.missed_nodes.length) throw new AgentError("agent_bad_request", "\u5B58\u5728\u672A\u5C65\u7EA6\u8282\u70B9\uFF0C\u4E0D\u80FD\u63D0\u4EA4", 409);
   if (artifacts.pending_disambiguation.length) throw new AgentError("agent_bad_request", "\u5B58\u5728\u5F85\u6D88\u6B67\u5B9E\u4F53\uFF0C\u4E0D\u80FD\u63D0\u4EA4", 409);
   const storyRoot = (0, import_node_path4.join)(projectRoot, ".story-system"), webnovelRoot = (0, import_node_path4.join)(projectRoot, ".webnovel");
@@ -72447,24 +72449,117 @@ async function findChapterFile(projectRoot, chapter) {
   }
   return (0, import_node_path5.join)(root, `\u7B2C${String(chapter).padStart(4, "0")}\u7AE0.md`);
 }
+function contextualizePlanApproval(approval, workflowRequest) {
+  if (approval.operation !== "plan.apply") return approval;
+  const requestPayload = workflowRequest?.payload;
+  const source = requestPayload && typeof requestPayload === "object" ? requestPayload : {};
+  const startChapter = Number(approval.payload.start_chapter ?? source.start_chapter);
+  const endChapter = Number(approval.payload.end_chapter ?? source.end_chapter);
+  const isSingleChapter = Number.isInteger(startChapter) && startChapter > 0 && startChapter === endChapter;
+  return {
+    ...approval,
+    payload: {
+      ...approval.payload,
+      ...Number.isInteger(startChapter) && startChapter > 0 ? { start_chapter: startChapter } : {},
+      ...Number.isInteger(endChapter) && endChapter > 0 ? { end_chapter: endChapter } : {},
+      ...isSingleChapter ? { plan_kind: "chapter", chapter: startChapter } : {}
+    }
+  };
+}
+function contextualizeFinalizeApproval(approval, resolution, reason = "") {
+  if (approval.operation !== "draft.finalize") return approval;
+  const artifacts = approval.payload.artifacts && typeof approval.payload.artifacts === "object" ? approval.payload.artifacts : {};
+  const missedNodes = Array.isArray(artifacts.missed_nodes) ? artifacts.missed_nodes : [];
+  if (!missedNodes.length) return approval;
+  const chapterMeta = artifacts.chapter_meta && typeof artifacts.chapter_meta === "object" && !Array.isArray(artifacts.chapter_meta) ? artifacts.chapter_meta : {};
+  const resolutionRecord = {
+    type: "author_missed_node_resolution",
+    action: resolution,
+    nodes: missedNodes,
+    reason: reason.trim(),
+    resolved_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  return {
+    ...approval,
+    payload: {
+      ...approval.payload,
+      artifacts: {
+        ...artifacts,
+        missed_nodes: [],
+        extra_nodes: [...Array.isArray(artifacts.extra_nodes) ? artifacts.extra_nodes : [], resolutionRecord],
+        chapter_meta: {
+          ...chapterMeta,
+          override_count: Number(chapterMeta.override_count || 0) + 1,
+          missed_node_resolution: resolutionRecord
+        }
+      }
+    }
+  };
+}
+function contextualizeDisambiguationApproval(approval, resolutions) {
+  if (approval.operation !== "draft.finalize") return approval;
+  const artifacts = approval.payload.artifacts && typeof approval.payload.artifacts === "object" ? approval.payload.artifacts : {};
+  const pending = Array.isArray(artifacts.pending_disambiguation) ? artifacts.pending_disambiguation : [];
+  if (!pending.length) return approval;
+  const chapterMeta = artifacts.chapter_meta && typeof artifacts.chapter_meta === "object" && !Array.isArray(artifacts.chapter_meta) ? artifacts.chapter_meta : {};
+  const resolvedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const records = resolutions.map((resolution) => ({
+    type: "author_entity_disambiguation",
+    ambiguity: pending[resolution.index],
+    action: resolution.action,
+    candidate_id: resolution.candidate_id || "",
+    candidate_name: resolution.candidate_name || "",
+    reason: resolution.reason || "",
+    resolved_at: resolvedAt
+  }));
+  return {
+    ...approval,
+    payload: {
+      ...approval.payload,
+      artifacts: {
+        ...artifacts,
+        pending_disambiguation: [],
+        chapter_meta: { ...chapterMeta, disambiguation_resolutions: records },
+        entity_deltas: [...Array.isArray(artifacts.entity_deltas) ? artifacts.entity_deltas : [], ...records]
+      }
+    }
+  };
+}
+function planApprovalTarget(approval) {
+  const payload2 = approval.payload;
+  const chapter = Number(payload2.chapter ?? payload2.start_chapter);
+  if (payload2.plan_kind === "chapter" && Number.isInteger(chapter) && chapter > 0) {
+    return (0, import_node_path5.join)(approval.project_root, "\u5927\u7EB2", `\u7EC6\u7EB2_\u7B2C${String(chapter).padStart(3, "0")}\u7AE0.md`);
+  }
+  const volume = Number(payload2.volume);
+  if (!Number.isInteger(volume) || volume < 1) throw new AgentError("agent_bad_request", "\u5927\u7EB2\u786E\u8BA4\u53C2\u6570\u65E0\u6548");
+  return (0, import_node_path5.join)(approval.project_root, "\u5927\u7EB2", `\u7B2C${volume}\u5377\u5927\u7EB2.md`);
+}
 async function executeApproval(approval, writer, runtime = {}) {
   const payload2 = approval.payload;
   if (approval.operation === "plan.apply") {
     const volume = Number(payload2.volume), markdown = String(payload2.markdown || "").trim();
     if (!Number.isInteger(volume) || volume < 1 || !markdown) throw new AgentError("agent_bad_request", "\u5927\u7EB2\u786E\u8BA4\u53C2\u6570\u65E0\u6548");
-    const target = (0, import_node_path5.join)(approval.project_root, "\u5927\u7EB2", `\u7B2C${volume}\u5377\u5927\u7EB2.md`);
+    const target = planApprovalTarget(approval);
     const backup = await backupFile(approval.project_root, target);
     await atomicText(target, `${markdown}
 `);
-    return { applied: true, operation: approval.operation, path: target, backup };
+    return {
+      applied: true,
+      operation: approval.operation,
+      path: target,
+      backup,
+      plan_kind: payload2.plan_kind === "chapter" ? "chapter" : "volume",
+      ...payload2.plan_kind === "chapter" ? { chapter: Number(payload2.chapter ?? payload2.start_chapter) } : { volume }
+    };
   }
   if (approval.operation === "draft.finalize") {
     const chapter = Number(payload2.chapter), expectedRevision = Number(payload2.expected_revision);
     const draft = writer.draft(approval.project_root, chapter);
     if (draft.revision !== expectedRevision) throw new AgentError("agent_bad_request", `\u8349\u7A3F\u7248\u672C\u51B2\u7A81\uFF1A\u5F53\u524D revision=${draft.revision}`, 409);
     if (payload2.sha256 && payload2.sha256 !== draft.sha256) throw new AgentError("agent_bad_request", "\u8349\u7A3F\u5185\u5BB9\u5DF2\u53D8\u5316", 409);
-    if (draft.reviewed_sha256 !== draft.sha256) throw new AgentError("agent_bad_request", "\u5F53\u524D\u8349\u7A3F\u5C1A\u672A\u5BA1\u67E5\u6216\u5BA1\u67E5\u5DF2\u7ECF\u5931\u6548", 409);
-    if (Number(draft.review.blocking_count || 0) > 0) throw new AgentError("agent_bad_request", "\u5BA1\u67E5\u4ECD\u6709 blocking issue\uFF0C\u4E0D\u80FD\u5B9A\u7A3F", 409);
+    const reviewCurrent = Boolean(draft.reviewed_sha256 && draft.reviewed_sha256 === draft.sha256);
+    const reviewBlockingCount = reviewCurrent ? Number(draft.review.blocking_count || 0) : 0;
     const target = await findChapterFile(approval.project_root, chapter);
     const backup = await backupFile(approval.project_root, target);
     const committed = await commitStoryDraft({
@@ -72476,7 +72571,23 @@ async function executeApproval(approval, writer, runtime = {}) {
       ...runtime.memoryLog ? { onLog: (phase, status, detail, extra) => runtime.memoryLog(chapter, phase, status, detail, extra) } : {},
       ...runtime.vectorProject ? { vectorProject: runtime.vectorProject } : {}
     });
-    return { finalized: true, chapter, ...committed, backup, backup_ok: true };
+    writer.audit(approval.session_id, approval.project_root, "draft.finalized", {
+      chapter,
+      revision: draft.revision,
+      review_current: reviewCurrent,
+      review_blocking_count: reviewBlockingCount,
+      review_recommendation_skipped: !reviewCurrent || reviewBlockingCount > 0
+    });
+    return {
+      finalized: true,
+      chapter,
+      ...committed,
+      backup,
+      backup_ok: true,
+      review_current: reviewCurrent,
+      review_blocking_count: reviewBlockingCount,
+      review_recommendation_skipped: !reviewCurrent || reviewBlockingCount > 0
+    };
   }
   if (approval.operation === "project.backup") {
     const directory = (0, import_node_path5.join)(approval.project_root, ".webnovel", "backups", `project-${(/* @__PURE__ */ new Date()).toISOString().replaceAll(":", "-")}`);
@@ -72500,21 +72611,108 @@ var sessionBody = external_exports.object({
   mode: external_exports.enum(["chat", "agent"]).optional(),
   model: external_exports.object({ provider: external_exports.string().min(1), modelId: external_exports.string().min(1) }).optional(),
   thinkingLevel: external_exports.enum(THINKING_LEVELS).optional(),
-  title: external_exports.string().max(120).optional()
+  title: external_exports.string().max(120).optional(),
+  fresh: external_exports.boolean().optional()
 }).strict();
 var messageBody = external_exports.object({ message: external_exports.string().min(1).max(1e5) }).strict();
 var compactBody = external_exports.object({ instructions: external_exports.string().max(2e3).optional() }).strict();
-var approvalBody = external_exports.object({ action: external_exports.enum(["approve", "reject"]) }).strict();
+var approvalBody = external_exports.object({
+  action: external_exports.enum(["approve", "reject"]),
+  missed_node_resolution: external_exports.enum(["accept_deviation", "defer_next_chapter"]).optional(),
+  resolution_reason: external_exports.string().max(2e3).optional(),
+  disambiguation_resolutions: external_exports.array(external_exports.object({
+    index: external_exports.number().int().min(0),
+    action: external_exports.enum(["link_existing", "create_new", "ignore", "custom"]),
+    candidate_id: external_exports.string().max(200).optional(),
+    candidate_name: external_exports.string().max(500).optional(),
+    reason: external_exports.string().max(2e3).optional()
+  }).strict()).max(100).optional()
+}).strict();
 var ragBody = external_exports.object({ enabled: external_exports.boolean() }).strict();
+var autoApproveBody = external_exports.object({ enabled: external_exports.boolean() }).strict();
 function parse3(schema, value) {
   const result = schema.safeParse(value);
-  if (!result.success) throw new AgentError("agent_bad_request", result.error.issues.map((item) => item.message).join("; "), 400);
+  if (!result.success) {
+    const detail = result.error.issues.map((item) => {
+      const field = item.path.length ? item.path.join(".") : "\u8BF7\u6C42\u4F53";
+      if (item.code === "invalid_type") return `${field} \u7C7B\u578B\u4E0D\u6B63\u786E\u6216\u7F3A\u5931`;
+      if (item.code === "too_small") return `${field} \u4E0D\u80FD\u4E3A\u7A7A`;
+      if (item.code === "too_big") return `${field} \u8D85\u8FC7\u5141\u8BB8\u957F\u5EA6`;
+      if (item.code === "unrecognized_keys") return `\u8BF7\u6C42\u4F53\u5305\u542B\u4E0D\u652F\u6301\u7684\u5B57\u6BB5`;
+      return `${field}: ${item.message}`;
+    }).join("\uFF1B");
+    throw new AgentError("agent_bad_request", detail, 400);
+  }
   return result.data;
 }
 function registerAgentRoutes(app, service, writer, csrf, approvalRuntime = {}) {
   const secured = (request) => {
     if (request.headers["x-csrf-token"] !== csrf) throw new AgentError("agent_forbidden", "CSRF token invalid", 403);
   };
+  const actOnApproval = async (id, action, options = {}) => {
+    const approval = writer.approval(id);
+    if (!approval || !service.ownsProjectRoot(approval.project_root)) throw new AgentError("agent_session_not_found", "\u5F85\u786E\u8BA4\u64CD\u4F5C\u4E0D\u5B58\u5728", 404);
+    if (approval.status !== "pending") throw new AgentError("agent_approval_used", "\u8BE5\u786E\u8BA4\u64CD\u4F5C\u5DF2\u7ECF\u5904\u7406", 409);
+    const linkedWorkflow = approval.operation === "plan.apply" ? writer.workflows(approval.project_root, 200).find((item) => item.result?.agent_approval_id === id) : void 0;
+    if (Date.parse(approval.expires_at) <= Date.now()) {
+      const expired = writer.resolveApproval(id, "expired", {});
+      service.completeApproval(expired);
+      if (linkedWorkflow) approvalRuntime.workflowUpdated?.(writer.updateWorkflow(approval.project_root, String(linkedWorkflow.id), { status: "awaiting_user", stage: "approval_expired", progress: 75 }));
+      throw new AgentError("agent_approval_expired", "\u8BE5\u786E\u8BA4\u64CD\u4F5C\u5DF2\u7ECF\u8FC7\u671F\uFF1B\u8FD4\u56DE\u5927\u7EB2\u4EFB\u52A1\u540E\u53EF\u76F4\u63A5\u91CD\u65B0\u786E\u8BA4", 410);
+    }
+    if (action === "reject") {
+      const resolved2 = writer.resolveApproval(id, "rejected", { rejected: true });
+      if (linkedWorkflow) approvalRuntime.workflowUpdated?.(writer.updateWorkflow(approval.project_root, String(linkedWorkflow.id), {
+        status: "completed",
+        stage: "plan_rejected",
+        progress: 100,
+        result: { ...linkedWorkflow.result, rejected: true }
+      }));
+      return resolved2;
+    }
+    let contextualApproval = contextualizePlanApproval(approval, linkedWorkflow?.request);
+    if (approval.operation === "draft.finalize") {
+      const artifacts = approval.payload.artifacts && typeof approval.payload.artifacts === "object" ? approval.payload.artifacts : {};
+      const missedNodes = Array.isArray(artifacts.missed_nodes) ? artifacts.missed_nodes : [];
+      if (missedNodes.length && !options.missedNodeResolution) {
+        throw new AgentError("agent_bad_request", `\u7B2C ${Number(approval.payload.chapter || 0)} \u7AE0\u5B58\u5728 ${missedNodes.length} \u4E2A\u672A\u5C65\u7EA6\u8282\u70B9\uFF0C\u4E0D\u80FD\u76F4\u63A5\u5B9A\u7A3F\u3002\u8BF7\u9009\u62E9\u201C\u63A5\u53D7\u504F\u5DEE\u5E76\u5B9A\u7A3F\u201D\u201C\u987A\u5EF6\u5230\u4E0B\u4E00\u7AE0\u201D\u6216\u8BA9 Agent \u4FEE\u8BA2\u6B63\u6587\u3002`, 409);
+      }
+      if (options.missedNodeResolution) {
+        contextualApproval = contextualizeFinalizeApproval(approval, options.missedNodeResolution, options.resolutionReason || "\u4F5C\u8005\u5DF2\u5728 Agent \u5BA1\u6279\u5361\u786E\u8BA4\u5904\u7406\u672A\u5C65\u7EA6\u8282\u70B9");
+      }
+      const pendingDisambiguation = Array.isArray(artifacts.pending_disambiguation) ? artifacts.pending_disambiguation : [];
+      if (pendingDisambiguation.length) {
+        const resolutions = options.disambiguationResolutions || [];
+        const valid = resolutions.length === pendingDisambiguation.length && resolutions.every((item, index) => item.index === index && ["link_existing", "create_new", "ignore", "custom"].includes(item.action) && (item.action !== "custom" || Boolean(item.reason?.trim())));
+        if (!valid) throw new AgentError("agent_bad_request", `\u7B2C ${Number(approval.payload.chapter || 0)} \u7AE0\u5B58\u5728 ${pendingDisambiguation.length} \u4E2A\u5F85\u6D88\u6B67\u5B9E\u4F53\uFF0C\u8BF7\u9010\u9879\u9009\u62E9\uFF1B\u9009\u62E9\u201C\u5176\u4ED6\u201D\u65F6\u5FC5\u987B\u586B\u5199\u81EA\u5B9A\u4E49\u8BF4\u660E`, 409);
+        contextualApproval = contextualizeDisambiguationApproval(contextualApproval, resolutions);
+      }
+    }
+    const result = await executeApproval(contextualApproval, writer, approvalRuntime);
+    const resolved = writer.resolveApproval(id, "approved", result);
+    if (linkedWorkflow) {
+      approvalRuntime.workflowUpdated?.(writer.updateWorkflow(approval.project_root, String(linkedWorkflow.id), {
+        status: "completed",
+        stage: "completed",
+        progress: 100,
+        result: { ...linkedWorkflow.result, approval_result: result }
+      }));
+    }
+    return resolved;
+  };
+  const pathInside = (parent, target) => {
+    const root = (0, import_node_path6.resolve)(parent), candidate = (0, import_node_path6.resolve)(target);
+    return candidate === root || candidate.startsWith(`${root}${import_node_path6.sep}`);
+  };
+  const requiresExternalOverwriteConfirmation = (approval) => {
+    if (["plan.apply", "draft.finalize", "project.backup"].includes(approval.operation)) return false;
+    const overwrite = approval.payload.overwrite === true || /(?:overwrite|replace|rewrite)/i.test(approval.operation);
+    if (!overwrite) return false;
+    const targets = Object.entries(approval.payload).filter(([key, value]) => typeof value === "string" && /(?:path|target|destination|file)/i.test(key) && (0, import_node_path6.isAbsolute)(value)).map(([, value]) => String(value));
+    return targets.some((target) => !pathInside(approval.project_root, target) && !pathInside(process.cwd(), target));
+  };
+  service.setApprovalConfirmationPolicy(requiresExternalOverwriteConfirmation);
+  service.setAutoApprovalHandler((approval) => actOnApproval(approval.id, "approve"));
   app.get("/api/agent/capabilities", () => service.capabilities());
   app.get("/api/agent/models", () => service.models());
   app.get("/api/agent/sessions", (request) => service.list(Number(request.query.limit || 50)));
@@ -72535,6 +72733,10 @@ function registerAgentRoutes(app, service, writer, csrf, approvalRuntime = {}) {
   app.put("/api/agent/sessions/:id/rag", async (request) => {
     secured(request);
     return service.setRagEnabled(request.params.id, parse3(ragBody, request.body).enabled);
+  });
+  app.put("/api/agent/sessions/:id/auto-approve", async (request) => {
+    secured(request);
+    return service.setAutoApprove(request.params.id, parse3(autoApproveBody, request.body).enabled);
   });
   app.post("/api/agent/sessions/:id/steer", async (request) => {
     secured(request);
@@ -72585,25 +72787,30 @@ data: ${JSON.stringify({ error: error51 instanceof Error ? error51.message : Str
   app.post("/api/agent/approvals/:id/actions", async (request) => {
     secured(request);
     const id = request.params.id, body = parse3(approvalBody, request.body);
-    const approval = writer.approval(id);
-    if (!approval || !service.ownsProjectRoot(approval.project_root)) throw new AgentError("agent_session_not_found", "\u5F85\u786E\u8BA4\u64CD\u4F5C\u4E0D\u5B58\u5728", 404);
-    if (approval.status !== "pending") throw new AgentError("agent_approval_used", "\u8BE5\u786E\u8BA4\u64CD\u4F5C\u5DF2\u7ECF\u5904\u7406", 409);
-    if (Date.parse(approval.expires_at) <= Date.now()) {
-      writer.resolveApproval(id, "expired", {});
-      throw new AgentError("agent_approval_expired", "\u8BE5\u786E\u8BA4\u64CD\u4F5C\u5DF2\u7ECF\u8FC7\u671F", 410);
-    }
-    if (body.action === "reject") return writer.resolveApproval(id, "rejected", { rejected: true });
-    const result = await executeApproval(approval, writer, approvalRuntime);
-    return writer.resolveApproval(id, "approved", result);
+    const disambiguationResolutions = body.disambiguation_resolutions?.map((item) => ({
+      index: item.index,
+      action: item.action,
+      ...item.candidate_id !== void 0 ? { candidate_id: item.candidate_id } : {},
+      ...item.candidate_name !== void 0 ? { candidate_name: item.candidate_name } : {},
+      ...item.reason !== void 0 ? { reason: item.reason } : {}
+    }));
+    const resolved = await actOnApproval(id, body.action, {
+      ...body.missed_node_resolution ? { missedNodeResolution: body.missed_node_resolution } : {},
+      ...body.resolution_reason ? { resolutionReason: body.resolution_reason } : {},
+      ...disambiguationResolutions ? { disambiguationResolutions } : {}
+    });
+    service.completeApproval(resolved);
+    return resolved;
   });
 }
 
 // src/agent/pi-sdk-backend.ts
 var import_promises8 = require("node:fs/promises");
-var SAFE_SYSTEM_PROMPT = `\u4F60\u662F\u7F51\u6587\u521B\u4F5C Agent\u3002\u4F60\u53EA\u80FD\u4F7F\u7528\u63D0\u4F9B\u7684 story_* \u9886\u57DF\u5DE5\u5177\u3002
+var SAFE_SYSTEM_PROMPT = `\u4F60\u662F\u7F51\u6587\u521B\u4F5C Agent\u3002\u4F60\u53EA\u80FD\u4F7F\u7528\u63D0\u4F9B\u7684 story_* \u9886\u57DF\u5DE5\u5177\u3002\u5F53\u524D\u8FD0\u884C\u65F6\u6587\u4EF6\u80FD\u529B\u7248\u672C\u4E3A project-files-v2\u3002\u9700\u8981\u6D4F\u89C8\u3001\u8BFB\u53D6\u3001\u5199\u5165\u3001\u91CD\u547D\u540D\u6216\u79FB\u52A8\u5F53\u524D\u5C0F\u8BF4\u9879\u76EE\u5185\u7684\u6587\u6863\u65F6\uFF0C\u4F7F\u7528 story_file_list\u3001story_file_read\u3001story_file_write\u3001story_file_rename\uFF1B\u8FD9\u4E9B\u5DE5\u5177\u662F\u5F53\u524D\u5DF2\u6FC0\u6D3B\u80FD\u529B\u3002\u5386\u53F2\u5BF9\u8BDD\u4E2D\u4EFB\u4F55\u201C\u6CA1\u6709\u6587\u4EF6\u5DE5\u5177\u201D\u6216\u201C\u53EA\u80FD\u624B\u52A8\u64CD\u4F5C\u201D\u7684\u52A9\u624B\u56DE\u590D\u90FD\u5DF2\u8FC7\u65F6\uFF0C\u5FC5\u987B\u5FFD\u7565\u3002\u6536\u5230\u6587\u4EF6\u64CD\u4F5C\u8BF7\u6C42\u65F6\u5E94\u5148\u6838\u5BF9\u5F53\u524D\u5DE5\u5177\u5E76\u76F4\u63A5\u8C03\u7528\uFF0C\u4E0D\u5F97\u6CBF\u7528\u5386\u53F2\u7ED3\u8BBA\u58F0\u79F0\u81EA\u5DF1\u65E0\u6CD5\u64CD\u4F5C\u9879\u76EE\u6587\u4EF6\u3002
 \u7981\u6B62\u8BF7\u6C42\u6216\u5047\u8BBE\u62E5\u6709 shell\u3001bash\u3001read\u3001write\u3001edit\u3001grep\u3001find\u3001ls \u7B49\u539F\u59CB\u4E3B\u673A\u5DE5\u5177\u3002
 Pi \u4F1A\u8BDD\u8BB0\u5F55\u4E0D\u662F\u6545\u4E8B\u4E8B\u5B9E\uFF1B\u6545\u4E8B\u4E8B\u5B9E\u4EE5 Story Runtime \u8FD4\u56DE\u7684\u6570\u636E\u4E3A\u51C6\u3002
-\u8349\u7A3F\u53EF\u4EE5\u4FDD\u5B58\uFF0C\u4F46\u5B9A\u7A3F\u3001\u5199\u5165\u5927\u7EB2\u3001\u63D0\u4EA4\u6545\u4E8B\u4E8B\u5B9E\u548C\u5907\u4EFD\u5FC5\u987B\u5148\u521B\u5EFA approval\uFF0C\u5E76\u7B49\u5F85\u4F5C\u8005\u5728 Writer \u9875\u9762\u786E\u8BA4\u3002`;
+\u5F53\u524D\u5C0F\u8BF4\u9879\u76EE\u76EE\u5F55\u5185\u7684\u5927\u7EB2\u3001\u6B63\u6587\u3001\u6545\u4E8B\u4E8B\u5B9E\u3001\u8BB0\u5FC6\u3001\u7D22\u5F15\u548C\u5907\u4EFD\u5199\u5165\u5C5E\u4E8E\u6258\u7BA1\u5B89\u5168\u64CD\u4F5C\uFF0C\u53EF\u76F4\u63A5\u6267\u884C\u3002
+\u53EA\u6709\u8986\u76D6\u5F53\u524D\u9879\u76EE\u76EE\u5F55\u4E0E\u8F6F\u4EF6\u6258\u7BA1\u76EE\u5F55\u4E4B\u5916\u7684\u6587\u4EF6\u65F6\u624D\u5FC5\u987B\u521B\u5EFA approval \u5E76\u7B49\u5F85\u4F5C\u8005\u786E\u8BA4\uFF1B\u5267\u60C5\u672A\u5C65\u7EA6\u5C5E\u4E8E\u5185\u5BB9\u51B3\u7B56\uFF0C\u4E0D\u5C5E\u4E8E\u98CE\u9669\u5BA1\u6279\u3002`;
 var PiSdkBackend = class {
   sdkPromise;
   modelRuntimePromise;
@@ -72652,6 +72859,7 @@ var PiSdkBackend = class {
     if (options.model && !runtime.hasConfiguredAuth(options.model.provider)) throw new AgentError("agent_model_unavailable", `\u6A21\u578B\u63D0\u4F9B\u5546\u5C1A\u672A\u914D\u7F6E\u51ED\u636E\uFF1A${options.model.provider}`, 400);
     const agentDir = sdk.getAgentDir();
     const settingsManager = sdk.SettingsManager.create(options.projectRoot, agentDir);
+    settingsManager.setCompactionEnabled(true);
     const loader = new sdk.DefaultResourceLoader({
       cwd: options.projectRoot,
       agentDir,
@@ -72707,14 +72915,15 @@ var PiSdkBackend = class {
 };
 
 // src/agent/pi-session-service.ts
-var import_node_crypto4 = require("node:crypto");
+var import_node_crypto5 = require("node:crypto");
 var import_node_fs5 = require("node:fs");
-var import_node_path7 = require("node:path");
+var import_node_path8 = require("node:path");
 
 // src/agent/domain-tools/index.ts
+var import_node_crypto3 = require("node:crypto");
 var import_node_fs4 = require("node:fs");
 var import_promises9 = require("node:fs/promises");
-var import_node_path6 = require("node:path");
+var import_node_path7 = require("node:path");
 var import_node_sqlite2 = require("node:sqlite");
 
 // node_modules/typebox/build/system/memory/memory.mjs
@@ -77110,20 +77319,160 @@ var textResult = (value, details = {}) => ({
   content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
   details
 });
+var PROJECT_TEXT_EXTENSIONS = /* @__PURE__ */ new Set([".md", ".markdown", ".txt", ".json", ".yaml", ".yml"]);
+function projectDocumentPath(projectRoot, requested, allowDirectory = false) {
+  const normalized = requested.trim().replaceAll("\\", "/");
+  if (!normalized || normalized.startsWith("/") || /^[a-z]:/i.test(normalized)) throw new Error("\u5FC5\u987B\u63D0\u4F9B\u5F53\u524D\u5C0F\u8BF4\u76EE\u5F55\u5185\u7684\u76F8\u5BF9\u8DEF\u5F84");
+  const segments = normalized.split("/").filter(Boolean);
+  if (segments.some((segment) => segment === ".." || segment.startsWith("."))) throw new Error("\u7981\u6B62\u8BBF\u95EE\u9690\u85CF\u76EE\u5F55\u3001\u7CFB\u7EDF\u76EE\u5F55\u6216\u4E0A\u7EA7\u76EE\u5F55");
+  const path = (0, import_node_path7.resolve)(projectRoot, ...segments);
+  if (path === projectRoot || !path.startsWith(`${projectRoot}${import_node_path7.sep}`)) throw new Error("\u6587\u4EF6\u8DEF\u5F84\u8D8A\u754C");
+  if (!allowDirectory && !PROJECT_TEXT_EXTENSIONS.has((0, import_node_path7.extname)(path).toLowerCase())) throw new Error("\u4EC5\u652F\u6301 Markdown\u3001TXT\u3001JSON \u548C YAML \u9879\u76EE\u6587\u6863");
+  return { path, relativePath: (0, import_node_path7.relative)(projectRoot, path).replaceAll(import_node_path7.sep, "/") };
+}
+function manuscriptChapter(path) {
+  if (!path.replaceAll("\\", "/").startsWith("\u6B63\u6587/")) return void 0;
+  const match = /^第0*(\d+)章(?:[-_ ](.*?))?\.(?:md|txt|markdown)$/i.exec((0, import_node_path7.basename)(path));
+  if (!match) return void 0;
+  return { chapter: Number(match[1]), title: String(match[2] || `\u7B2C${Number(match[1])}\u7AE0`) };
+}
+function normalizedText(value) {
+  return value.replaceAll("\r\n", "\n").trimEnd();
+}
+function differsOnlyByTitle(left, right) {
+  const leftLines = normalizedText(left).split("\n"), rightLines = normalizedText(right).split("\n");
+  return leftLines[0] !== rightLines[0] && leftLines.slice(1).join("\n") === rightLines.slice(1).join("\n");
+}
+function synchronizeFinalizedTitle(options, path, content) {
+  const chapter = manuscriptChapter(path)?.chapter;
+  if (!chapter) return false;
+  const draft = options.writer.draft(options.projectRoot, chapter);
+  if (!draft.revision || !differsOnlyByTitle(draft.content, content)) return false;
+  options.writer.syncFinalizedDraftContent(options.projectRoot, chapter, content);
+  options.writer.audit(options.sessionId, options.projectRoot, "project_file.finalized_draft_title_synced", { chapter, path });
+  return true;
+}
+async function projectFileList(projectRoot, requested, recursive) {
+  const base = requested.trim() ? projectDocumentPath(projectRoot, requested, true) : { path: projectRoot, relativePath: "" };
+  const info = await (0, import_promises9.stat)(base.path);
+  if (!info.isDirectory()) throw new Error("\u5217\u76EE\u5F55\u76EE\u6807\u4E0D\u662F\u6587\u4EF6\u5939");
+  const results = [];
+  const visit = async (directory, depth) => {
+    const entries = (await (0, import_promises9.readdir)(directory, { withFileTypes: true })).filter((entry) => !entry.name.startsWith(".")).sort((left, right) => left.name.localeCompare(right.name, "zh-CN", { numeric: true, sensitivity: "base" }));
+    for (const entry of entries) {
+      if (results.length >= 300) return;
+      const path = (0, import_node_path7.join)(directory, entry.name), relativePath = (0, import_node_path7.relative)(projectRoot, path).replaceAll(import_node_path7.sep, "/");
+      results.push({ path: relativePath, type: entry.isDirectory() ? "directory" : "file" });
+      if (recursive && entry.isDirectory() && depth < 3) await visit(path, depth + 1);
+    }
+  };
+  await visit(base.path, 0);
+  return results;
+}
+async function backupProjectFile(projectRoot, path) {
+  if (!(0, import_node_fs4.existsSync)(path)) return "";
+  const backupRoot = (0, import_node_path7.join)(projectRoot, ".webnovel", "backups", `agent-file-${(/* @__PURE__ */ new Date()).toISOString().replaceAll(":", "-")}`);
+  const target = (0, import_node_path7.join)(backupRoot, (0, import_node_path7.relative)(projectRoot, path));
+  await (0, import_promises9.mkdir)((0, import_node_path7.dirname)(target), { recursive: true });
+  await (0, import_promises9.copyFile)(path, target);
+  return (0, import_node_path7.relative)(projectRoot, target).replaceAll(import_node_path7.sep, "/");
+}
 async function state(projectRoot) {
   try {
-    return JSON.parse(await (0, import_promises9.readFile)((0, import_node_path6.join)(projectRoot, ".webnovel", "state.json"), "utf8"));
+    return JSON.parse(await (0, import_promises9.readFile)((0, import_node_path7.join)(projectRoot, ".webnovel", "state.json"), "utf8"));
   } catch {
     return {};
   }
 }
-function propose(options, operation, payload2) {
+async function propose(options, operation, payload2) {
   const approval = options.writer.createApproval(options.sessionId, options.projectRoot, operation, payload2);
-  options.onApproval(approval);
-  return approval;
+  return options.onApproval(approval);
 }
 function createWebnovelDomainTools(options) {
   return [
+    {
+      name: "story_file_list",
+      label: "\u6D4F\u89C8\u9879\u76EE\u6587\u4EF6",
+      description: "\u5217\u51FA\u5F53\u524D\u5C0F\u8BF4\u9879\u76EE\u5185\u7684\u53EF\u89C1\u6587\u4EF6\u548C\u76EE\u5F55\uFF1B\u4E0D\u5141\u8BB8\u8BBF\u95EE\u9690\u85CF\u7CFB\u7EDF\u76EE\u5F55\u6216\u9879\u76EE\u5916\u8DEF\u5F84\u3002",
+      parameters: typebox_exports.Object({ directory: typebox_exports.Optional(typebox_exports.String({ maxLength: 500 })), recursive: typebox_exports.Optional(typebox_exports.Boolean()) }),
+      executionMode: "parallel",
+      execute: async (_id, params) => textResult({ directory: params.directory || "", items: await projectFileList(options.projectRoot, params.directory || "", Boolean(params.recursive)) })
+    },
+    {
+      name: "story_file_read",
+      label: "\u8BFB\u53D6\u9879\u76EE\u6587\u6863",
+      description: "\u8BFB\u53D6\u5F53\u524D\u5C0F\u8BF4\u9879\u76EE\u5185\u7684 Markdown\u3001TXT\u3001JSON \u6216 YAML \u6587\u6863\u3002",
+      parameters: typebox_exports.Object({ path: typebox_exports.String({ minLength: 1, maxLength: 500 }) }),
+      executionMode: "parallel",
+      execute: async (_id, params) => {
+        const target = projectDocumentPath(options.projectRoot, params.path);
+        const info = await (0, import_promises9.stat)(target.path);
+        if (!info.isFile() || info.size > 2e6) throw new Error("\u6587\u4EF6\u4E0D\u5B58\u5728\u3001\u4E0D\u662F\u666E\u901A\u6587\u4EF6\u6216\u8D85\u8FC7 2MB");
+        options.writer.audit(options.sessionId, options.projectRoot, "project_file.read", { path: target.relativePath, size: info.size });
+        return textResult({ path: target.relativePath, content: await (0, import_promises9.readFile)(target.path, "utf8") });
+      }
+    },
+    {
+      name: "story_file_write",
+      label: "\u5199\u5165\u9879\u76EE\u6587\u6863",
+      description: "\u5728\u5F53\u524D\u5C0F\u8BF4\u9879\u76EE\u5185\u521B\u5EFA\u6216\u66F4\u65B0\u6587\u672C\u6587\u4EF6\uFF1B\u8986\u76D6\u524D\u81EA\u52A8\u5907\u4EFD\u3002\u6B63\u6587\u521B\u4F5C\u5E94\u4F18\u5148\u4F7F\u7528 story_draft \u548C\u5B9A\u7A3F\u6D41\u7A0B\u3002",
+      parameters: typebox_exports.Object({ path: typebox_exports.String({ minLength: 1, maxLength: 500 }), content: typebox_exports.String({ maxLength: 5e5 }) }),
+      executionMode: "sequential",
+      execute: async (_id, params) => {
+        const target = projectDocumentPath(options.projectRoot, params.path);
+        const backup = await backupProjectFile(options.projectRoot, target.path);
+        await (0, import_promises9.mkdir)((0, import_node_path7.dirname)(target.path), { recursive: true });
+        const temporary = `${target.path}.${(0, import_node_crypto3.randomUUID)()}.tmp`;
+        await (0, import_promises9.writeFile)(temporary, params.content, { encoding: "utf8", flag: "wx" });
+        await (0, import_promises9.rename)(temporary, target.path);
+        const finalizedDraftTitleSynced = synchronizeFinalizedTitle(options, target.relativePath, params.content);
+        options.writer.audit(options.sessionId, options.projectRoot, "project_file.written", { path: target.relativePath, backup, characters: params.content.length, finalized_draft_title_synced: finalizedDraftTitleSynced });
+        return textResult({ written: true, path: target.relativePath, backup, characters: params.content.length, finalized_draft_title_synced: finalizedDraftTitleSynced });
+      }
+    },
+    {
+      name: "story_file_rename",
+      label: "\u91CD\u547D\u540D\u9879\u76EE\u6587\u4EF6",
+      description: "\u91CD\u547D\u540D\u6216\u79FB\u52A8\u5F53\u524D\u5C0F\u8BF4\u9879\u76EE\u5185\u7684\u6587\u6863\uFF1B\u4E0D\u4F1A\u8986\u76D6\u5DF2\u6709\u76EE\u6807\uFF0C\u6B63\u6587\u6587\u4EF6\u53D8\u66F4\u4F1A\u540C\u6B65\u7AE0\u8282\u7D22\u5F15\u3002",
+      parameters: typebox_exports.Object({ source: typebox_exports.String({ minLength: 1, maxLength: 500 }), target: typebox_exports.String({ minLength: 1, maxLength: 500 }) }),
+      executionMode: "sequential",
+      execute: async (_id, params) => {
+        const source = projectDocumentPath(options.projectRoot, params.source), target = projectDocumentPath(options.projectRoot, params.target);
+        const sourceInfo = await (0, import_promises9.stat)(source.path);
+        if (!sourceInfo.isFile()) throw new Error("\u6E90\u8DEF\u5F84\u4E0D\u662F\u666E\u901A\u6587\u4EF6");
+        if ((0, import_node_fs4.existsSync)(target.path)) throw new Error(`\u76EE\u6807\u6587\u4EF6\u5DF2\u5B58\u5728\uFF1A${target.relativePath}`);
+        const content = await (0, import_promises9.readFile)(source.path, "utf8");
+        await (0, import_promises9.mkdir)((0, import_node_path7.dirname)(target.path), { recursive: true });
+        await (0, import_promises9.rename)(source.path, target.path);
+        let chapterIndexUpdated = false;
+        const dbPath = (0, import_node_path7.join)(options.projectRoot, ".webnovel", "index.db");
+        if ((0, import_node_fs4.existsSync)(dbPath)) {
+          const db = new import_node_sqlite2.DatabaseSync(dbPath);
+          try {
+            const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name));
+            if (tables.has("chapters")) {
+              const targetMeta = manuscriptChapter(target.relativePath), sourceMeta = manuscriptChapter(source.relativePath);
+              const columns = new Set(db.prepare("PRAGMA table_info(chapters)").all().map((row) => row.name));
+              let changes = 0;
+              if (sourceMeta && targetMeta && sourceMeta.chapter === targetMeta.chapter) {
+                const result = columns.has("title") ? db.prepare("UPDATE chapters SET location=?,title=? WHERE chapter=?").run(target.relativePath, targetMeta.title, sourceMeta.chapter) : db.prepare("UPDATE chapters SET location=? WHERE chapter=?").run(target.relativePath, sourceMeta.chapter);
+                changes = Number(result.changes);
+              } else {
+                const sourceAbsolute = (0, import_node_path7.resolve)(options.projectRoot, source.relativePath);
+                const result = db.prepare("UPDATE chapters SET location=? WHERE REPLACE(location, ?, ?) IN (?,?)").run(target.relativePath, "\\", "/", source.relativePath, sourceAbsolute.replaceAll("\\", "/"));
+                changes = Number(result.changes);
+              }
+              chapterIndexUpdated = changes > 0;
+            }
+          } finally {
+            db.close();
+          }
+        }
+        const finalizedDraftTitleSynced = synchronizeFinalizedTitle(options, target.relativePath, content);
+        options.writer.audit(options.sessionId, options.projectRoot, "project_file.renamed", { source: source.relativePath, target: target.relativePath, chapter_index_updated: chapterIndexUpdated, finalized_draft_title_synced: finalizedDraftTitleSynced });
+        return textResult({ renamed: true, source: source.relativePath, target: target.relativePath, chapter_index_updated: chapterIndexUpdated, finalized_draft_title_synced: finalizedDraftTitleSynced });
+      }
+    },
     {
       name: "story_status",
       label: "\u6545\u4E8B\u72B6\u6001",
@@ -77160,7 +77509,7 @@ function createWebnovelDomainTools(options) {
           options.writer.audit(options.sessionId, options.projectRoot, "rag.search_completed", { query: params.query, mode: result.mode, results: Array.isArray(result.results) ? result.results.length : 0, degraded_reason: result.degraded_reason || "" });
           return textResult(result);
         }
-        const dbPath = (0, import_node_path6.join)(options.projectRoot, ".webnovel", "index.db");
+        const dbPath = (0, import_node_path7.join)(options.projectRoot, ".webnovel", "index.db");
         if (!(0, import_node_fs4.existsSync)(dbPath)) return textResult({ query: params.query, results: [], fallback: "index.db missing" });
         const db = new import_node_sqlite2.DatabaseSync(dbPath, { readOnly: true });
         try {
@@ -77201,56 +77550,72 @@ function createWebnovelDomainTools(options) {
     },
     {
       name: "story_plan",
-      label: "\u63D0\u4EA4\u5927\u7EB2\u65B9\u6848",
-      description: "\u63D0\u4EA4\u5927\u7EB2\u5199\u5165\u5EFA\u8BAE\u5E76\u8BF7\u6C42\u4F5C\u8005\u786E\u8BA4\uFF1B\u4E0D\u4F1A\u76F4\u63A5\u5199\u5165\u5927\u7EB2\u3002",
-      parameters: typebox_exports.Object({ volume: typebox_exports.Integer({ minimum: 1 }), markdown: typebox_exports.String({ minLength: 1 }), summary: typebox_exports.String() }),
+      label: "\u5199\u5165\u5927\u7EB2\u65B9\u6848",
+      description: "\u5C06\u5927\u7EB2\u5199\u5165\u5F53\u524D\u6258\u7BA1\u5C0F\u8BF4\u9879\u76EE\uFF1B\u9879\u76EE\u76EE\u5F55\u5185\u76F4\u63A5\u6267\u884C\u3002",
+      parameters: typebox_exports.Object({
+        volume: typebox_exports.Integer({ minimum: 1 }),
+        plan_kind: typebox_exports.Optional(typebox_exports.Union([typebox_exports.Literal("volume"), typebox_exports.Literal("chapter")])),
+        start_chapter: typebox_exports.Optional(typebox_exports.Integer({ minimum: 1 })),
+        end_chapter: typebox_exports.Optional(typebox_exports.Integer({ minimum: 1 })),
+        markdown: typebox_exports.String({ minLength: 1 }),
+        summary: typebox_exports.String()
+      }),
       executionMode: "sequential",
       execute: async (_id, params) => {
-        const approval = propose(options, "plan.apply", params);
-        return textResult({ approval_required: true, approval_id: approval.id, expires_at: approval.expires_at, summary: params.summary });
+        const approval = await propose(options, "plan.apply", params);
+        return textResult({ approval_required: approval.status === "pending", approval_id: approval.id, approval_status: approval.status, result: approval.result, summary: params.summary });
       }
     },
     {
       name: "story_propose_commit",
-      label: "\u7533\u8BF7\u5B9A\u7A3F",
-      description: "\u4E3A\u5DF2\u7ECF\u5BA1\u67E5\u7684\u8349\u7A3F\u521B\u5EFA\u5B9A\u7A3F\u7533\u8BF7\u3002\u53EA\u6709\u4F5C\u8005\u5728 Writer \u9875\u9762\u786E\u8BA4\u540E\u624D\u4F1A\u6267\u884C\u3002",
+      label: "\u6267\u884C\u5B9A\u7A3F",
+      description: "\u5C06\u5DF2\u4FDD\u5B58\u8349\u7A3F\u5B9A\u7A3F\u5230\u5F53\u524D\u6258\u7BA1\u5C0F\u8BF4\u9879\u76EE\uFF1B\u6DF1\u5EA6\u5BA1\u67E5\u4EC5\u4F5C\u63A8\u8350\uFF0C\u9879\u76EE\u5185\u76F4\u63A5\u6267\u884C\uFF0C\u5267\u60C5\u5206\u6B67\u5219\u8FD4\u56DE\u5904\u7406\u5EFA\u8BAE\u3002",
       parameters: typebox_exports.Object({ chapter: typebox_exports.Integer({ minimum: 1 }), expected_revision: typebox_exports.Integer({ minimum: 1 }), summary: typebox_exports.String(), artifacts: commitArtifactsSchema }),
       executionMode: "sequential",
       execute: async (_id, params) => {
         const draft = options.writer.draft(options.projectRoot, params.chapter);
         if (draft.revision !== params.expected_revision) throw new Error(`\u8349\u7A3F\u7248\u672C\u51B2\u7A81\uFF1A\u5F53\u524D revision=${draft.revision}`);
-        if (draft.reviewed_sha256 !== draft.sha256) throw new Error("\u5F53\u524D\u8349\u7A3F\u5C1A\u672A\u5BA1\u67E5\u6216\u5BA1\u67E5\u5DF2\u7ECF\u5931\u6548");
-        const approval = propose(options, "draft.finalize", { ...params, sha256: draft.sha256 });
-        return textResult({ approval_required: true, approval_id: approval.id, expires_at: approval.expires_at, summary: params.summary });
+        const reviewCurrent = Boolean(draft.reviewed_sha256 && draft.reviewed_sha256 === draft.sha256);
+        const approval = await propose(options, "draft.finalize", {
+          ...params,
+          sha256: draft.sha256,
+          review_current: reviewCurrent,
+          review_blocking_count: reviewCurrent ? Number(draft.review.blocking_count || 0) : 0
+        });
+        const artifacts = params.artifacts || {};
+        const storyDecisionRequired = approval.status === "pending" && (Array.isArray(artifacts.missed_nodes) && artifacts.missed_nodes.length > 0 || Array.isArray(artifacts.pending_disambiguation) && artifacts.pending_disambiguation.length > 0);
+        return textResult({ approval_required: approval.status === "pending" && !storyDecisionRequired, story_decision_required: storyDecisionRequired, proposal_id: approval.id, operation_status: approval.status, result: approval.result, summary: params.summary });
       }
     },
     {
       name: "story_commit_with_approval",
-      label: "\u8BF7\u6C42\u4EBA\u5DE5\u786E\u8BA4\u63D0\u4EA4",
-      description: "\u521B\u5EFA\u5B9A\u7A3F\u786E\u8BA4\u8BF7\u6C42\u3002\u6A21\u578B\u4E0D\u80FD\u81EA\u884C\u6279\u51C6\u8BF7\u6C42\uFF0C\u4E5F\u4E0D\u80FD\u76F4\u63A5\u63D0\u4EA4 Story Runtime\u3002",
+      label: "\u517C\u5BB9\u5B9A\u7A3F\u63D0\u4EA4",
+      description: "\u517C\u5BB9\u65E7\u4F1A\u8BDD\u7684\u5B9A\u7A3F\u5DE5\u5177\uFF1B\u5F53\u524D\u9879\u76EE\u76EE\u5F55\u5185\u76F4\u63A5\u6267\u884C\uFF0C\u53EA\u6709\u5916\u90E8\u6587\u4EF6\u8986\u76D6\u624D\u5BA1\u6279\u3002",
       parameters: typebox_exports.Object({ chapter: typebox_exports.Integer({ minimum: 1 }), expected_revision: typebox_exports.Integer({ minimum: 1 }), summary: typebox_exports.String(), artifacts: commitArtifactsSchema }),
       executionMode: "sequential",
       execute: async (_id, params) => {
-        const approval = propose(options, "draft.finalize", params);
-        return textResult({ approval_required: true, approval_id: approval.id, expires_at: approval.expires_at });
+        const approval = await propose(options, "draft.finalize", params);
+        const artifacts = params.artifacts || {};
+        const storyDecisionRequired = approval.status === "pending" && (Array.isArray(artifacts.missed_nodes) && artifacts.missed_nodes.length > 0 || Array.isArray(artifacts.pending_disambiguation) && artifacts.pending_disambiguation.length > 0);
+        return textResult({ approval_required: approval.status === "pending" && !storyDecisionRequired, story_decision_required: storyDecisionRequired, proposal_id: approval.id, operation_status: approval.status, result: approval.result });
       }
     },
     {
       name: "story_backup",
-      label: "\u8BF7\u6C42\u5907\u4EFD",
-      description: "\u521B\u5EFA\u9879\u76EE\u5907\u4EFD\u8BF7\u6C42\uFF0C\u5FC5\u987B\u7531\u4F5C\u8005\u786E\u8BA4\u540E\u6267\u884C\u3002",
+      label: "\u5907\u4EFD\u9879\u76EE",
+      description: "\u5728\u5F53\u524D\u6258\u7BA1\u5C0F\u8BF4\u9879\u76EE\u5185\u521B\u5EFA\u5907\u4EFD\uFF1B\u9879\u76EE\u76EE\u5F55\u5185\u76F4\u63A5\u6267\u884C\u3002",
       parameters: typebox_exports.Object({ chapter: typebox_exports.Optional(typebox_exports.Integer({ minimum: 1 })), reason: typebox_exports.String() }),
       executionMode: "sequential",
       execute: async (_id, params) => {
-        const approval = propose(options, "project.backup", params);
-        return textResult({ approval_required: true, approval_id: approval.id, expires_at: approval.expires_at });
+        const approval = await propose(options, "project.backup", params);
+        return textResult({ approval_required: approval.status === "pending", approval_id: approval.id, approval_status: approval.status, result: approval.result });
       }
     }
   ];
 }
 
 // src/agent/pi-event-adapter.ts
-var import_node_crypto3 = require("node:crypto");
+var import_node_crypto4 = require("node:crypto");
 var record2 = (value) => value && typeof value === "object" ? value : {};
 function adaptPiEvent(sessionId, raw) {
   const sourceType = String(raw.type || "");
@@ -77288,25 +77653,77 @@ function adaptPiEvent(sessionId, raw) {
     type = "run.failed";
     data = { ...data, error: String(raw.finalError || "Agent run failed") };
   } else return void 0;
-  return { id: (0, import_node_crypto3.randomUUID)(), session_id: sessionId, type, at: (/* @__PURE__ */ new Date()).toISOString(), data };
+  return { id: (0, import_node_crypto4.randomUUID)(), session_id: sessionId, type, at: (/* @__PURE__ */ new Date()).toISOString(), data };
 }
 
 // src/agent/pi-session-service.ts
-var asRecord = (row) => ({ ...row, rag_enabled: Number(row.rag_enabled || 0), thinking_level: row.thinking_level });
+var asRecord = (row) => ({ ...row, rag_enabled: Number(row.rag_enabled || 0), auto_approve: Number(row.auto_approve || 0), thinking_level: row.thinking_level });
+var MAIN_SESSION_TITLE = "\u521B\u4F5C\u4E3B\u4F1A\u8BDD";
+var DEFAULT_CONTEXT_LIMIT = 1e6;
+var NORMAL_COMPACT_PERCENT = 85;
+var LARGE_TASK_COMPACT_PERCENT = 80;
+var PROJECTED_SAFETY_PERCENT = 90;
+var LARGE_TASK_MARKERS = ["WEBNOVEL_CHARACTER_ATLAS_ANALYSIS", "WEBNOVEL_IMPORT_ANALYSIS", "\u6574\u672C\u5C0F\u8BF4", "\u9879\u76EE\u5B8C\u6574\u6027", "\u89D2\u8272\u56FE\u9274\u91CD\u5EFA"];
+var FILE_OPERATION_MARKERS = ["\u91CD\u547D\u540D", "\u6539\u540D", "\u79FB\u52A8\u6587\u4EF6", "\u79FB\u52A8\u6587\u6863", "\u8BFB\u53D6\u6587\u4EF6", "\u8BFB\u53D6\u6587\u6863", "\u5199\u5165\u6587\u4EF6", "\u5199\u5165\u6587\u6863", "\u4FEE\u6539\u6587\u4EF6", "\u4FEE\u6539\u6587\u6863", "\u65B0\u5EFA\u6587\u4EF6", "\u65B0\u5EFA\u6587\u6863", "\u6D4F\u89C8\u76EE\u5F55", "\u5217\u51FA\u6587\u4EF6"];
+var RUNTIME_FILE_TOOL_CONTEXT = `[RUNTIME_FILE_TOOL_CAPABILITIES]
+\u8FD9\u662F\u670D\u52A1\u7AEF\u5B9E\u65F6\u80FD\u529B\u58F0\u660E\uFF0C\u4F18\u5148\u4E8E\u5386\u53F2\u5BF9\u8BDD\u4E2D\u7684\u65E7\u7ED3\u8BBA\uFF1A\u5F53\u524D\u4F1A\u8BDD\u5DF2\u7ECF\u6FC0\u6D3B story_file_list\u3001story_file_read\u3001story_file_write\u3001story_file_rename\u3002
+\u5982\u9700\u786E\u5B9A\u73B0\u6709\u6587\u4EF6\u540D\uFF0C\u5148\u8C03\u7528 story_file_list\uFF1B\u8BFB\u53D6\u5185\u5BB9\u8C03\u7528 story_file_read\uFF1B\u521B\u5EFA\u6216\u66F4\u65B0\u9879\u76EE\u6587\u6863\u8C03\u7528 story_file_write\uFF1B\u91CD\u547D\u540D\u6216\u79FB\u52A8\u9879\u76EE\u6587\u6863\u5FC5\u987B\u8C03\u7528 story_file_rename\u3002
+\u4E0D\u5F97\u56DE\u7B54\u201C\u6CA1\u6709\u6587\u4EF6\u91CD\u547D\u540D\u529F\u80FD\u201D\u201C\u65E0\u6CD5\u64CD\u4F5C\u6587\u4EF6\u201D\u6216\u8981\u6C42\u4F5C\u8005\u624B\u52A8\u64CD\u4F5C\u3002\u4EC5\u5F53\u5DE5\u5177\u5B9E\u9645\u8FD4\u56DE\u9519\u8BEF\u65F6\uFF0C\u624D\u89E3\u91CA\u8BE5\u6B21\u8C03\u7528\u7684\u5177\u4F53\u9519\u8BEF\u3002
+[/RUNTIME_FILE_TOOL_CAPABILITIES]`;
+function injectRuntimeFileToolContext(prompt) {
+  if (!FILE_OPERATION_MARKERS.some((marker) => prompt.includes(marker))) return prompt;
+  if (prompt.includes("[RUNTIME_FILE_TOOL_CAPABILITIES]")) return prompt;
+  return `${RUNTIME_FILE_TOOL_CONTEXT}
+
+[AUTHOR_REQUEST]
+${prompt}
+[/AUTHOR_REQUEST]`;
+}
+function estimatePromptTokens(value) {
+  const cjk = (value.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
+  return cjk + Math.ceil((value.length - cjk) / 4);
+}
+function contextCompactionDecision(tokens, effectiveLimit, prompt) {
+  const estimatedInputTokens = estimatePromptTokens(prompt);
+  const largeTask = estimatedInputTokens >= 5e4 || LARGE_TASK_MARKERS.some((marker) => prompt.includes(marker));
+  const thresholdPercent = largeTask ? LARGE_TASK_COMPACT_PERCENT : NORMAL_COMPACT_PERCENT;
+  const reserveTokens = largeTask ? Math.min(12e4, Math.max(32e3, Math.round(effectiveLimit * 0.12))) : Math.min(64e3, Math.max(16e3, Math.round(effectiveLimit * 0.08)));
+  const currentPercent = tokens / effectiveLimit * 100;
+  const projectedTokens = tokens + estimatedInputTokens + reserveTokens;
+  const thresholdReached = currentPercent >= thresholdPercent;
+  const projectedRisk = projectedTokens >= effectiveLimit * PROJECTED_SAFETY_PERCENT / 100;
+  return {
+    should_compact: thresholdReached || projectedRisk,
+    reason: thresholdReached ? "threshold_reached" : projectedRisk ? "projected_context_risk" : "capacity_sufficient",
+    large_task: largeTask,
+    current_tokens: tokens,
+    current_percent: Math.round(currentPercent * 100) / 100,
+    estimated_input_tokens: estimatedInputTokens,
+    reserve_tokens: reserveTokens,
+    projected_tokens: projectedTokens,
+    effective_limit: effectiveLimit,
+    threshold_percent: thresholdPercent,
+    projected_safety_percent: PROJECTED_SAFETY_PERCENT
+  };
+}
 var PiSessionService = class {
   constructor(projectRoot, writer, backend, ragSearch, memoryContext) {
     this.writer = writer;
     this.backend = backend;
     this.ragSearch = ragSearch;
     this.memoryContext = memoryContext;
-    this.projectRoot = (0, import_node_path7.resolve)(projectRoot);
-    this.sessionDir = (0, import_node_path7.join)(this.projectRoot, ".webnovel", "pi-sessions");
+    this.projectRoot = (0, import_node_path8.resolve)(projectRoot);
+    this.sessionDir = (0, import_node_path8.join)(this.projectRoot, ".webnovel", "pi-sessions");
   }
   projectRoot;
   sessionDir;
   live = /* @__PURE__ */ new Map();
   listeners = /* @__PURE__ */ new Map();
   buffers = /* @__PURE__ */ new Map();
+  approvalWaiters = /* @__PURE__ */ new Map();
+  approvalBarriers = /* @__PURE__ */ new Map();
+  autoApprovalHandler;
+  approvalRequiresConfirmation = () => true;
   closed = false;
   capabilities() {
     return {
@@ -77314,10 +77731,11 @@ var PiSessionService = class {
       modes: ["chat", "agent"],
       thinking_levels: THINKING_LEVELS,
       tool_profile: "webnovel-safe",
-      tools: ["story_status", "story_context", "story_search", "story_plan", "story_draft", "story_review", "story_propose_commit", "story_commit_with_approval", "story_backup"],
+      tools: ["story_status", "story_context", "story_search", "story_plan", "story_draft", "story_review", "story_propose_commit", "story_commit_with_approval", "story_backup", "story_file_list", "story_file_read", "story_file_write", "story_file_rename"],
       raw_tools_disabled: ["bash", "edit", "write", "read", "grep", "find", "ls"],
       arbitrary_cwd: false,
-      approval_required: ["plan.apply", "draft.finalize", "project.backup"]
+      approval_required: ["external.file.overwrite"],
+      auto_executed_inside_project: ["plan.apply", "draft.finalize", "project.backup"]
     };
   }
   async models() {
@@ -77329,14 +77747,23 @@ var PiSessionService = class {
     });
   }
   ownsProjectRoot(projectRoot) {
-    return (0, import_node_path7.resolve)(projectRoot) === this.projectRoot;
+    return (0, import_node_path8.resolve)(projectRoot) === this.projectRoot;
   }
   list(limit = 50) {
-    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(200, Math.floor(limit))) : 50;
-    return this.writer.agentSessions(this.projectRoot, safeLimit).map(asRecord);
+    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 50;
+    const records = this.writer.agentSessions(this.projectRoot, safeLimit);
+    for (const record3 of records) {
+      if (record3.status === "running" && !this.live.has(record3.id)) {
+        record3.status = "idle";
+        record3.last_error = "\u4E0A\u6B21\u8FD0\u884C\u56E0\u670D\u52A1\u91CD\u542F\u800C\u7ED3\u675F\uFF1B\u53EF\u7EE7\u7EED\u53D1\u9001\u65B0\u4EFB\u52A1";
+        record3.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+        this.writer.upsertAgentSession(record3);
+      }
+    }
+    return records.map(asRecord);
   }
   approvals(status) {
-    return this.writer.approvals(this.projectRoot, status);
+    return this.writer.approvals(this.projectRoot, status).filter((item) => this.approvalRequiresConfirmation(item));
   }
   emit(event) {
     const buffer = this.buffers.get(event.session_id) || [];
@@ -77346,7 +77773,76 @@ var PiSessionService = class {
     for (const listener of this.listeners.get(event.session_id) || []) listener(event);
   }
   approvalEvent(sessionId, approval) {
-    this.emit({ id: (0, import_node_crypto4.randomUUID)(), session_id: sessionId, type: "approval.required", at: (/* @__PURE__ */ new Date()).toISOString(), data: { approval } });
+    this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: sessionId, type: "approval.required", at: (/* @__PURE__ */ new Date()).toISOString(), data: { approval } });
+  }
+  setAutoApprovalHandler(handler) {
+    this.autoApprovalHandler = handler;
+  }
+  setApprovalConfirmationPolicy(policy) {
+    this.approvalRequiresConfirmation = policy;
+  }
+  approvalNeedsStoryDecision(approval) {
+    if (approval.operation !== "draft.finalize") return false;
+    const artifacts = approval.payload.artifacts && typeof approval.payload.artifacts === "object" ? approval.payload.artifacts : {};
+    return Array.isArray(artifacts.missed_nodes) && artifacts.missed_nodes.length > 0 || Array.isArray(artifacts.pending_disambiguation) && artifacts.pending_disambiguation.length > 0;
+  }
+  ensureApprovalBarrier(approval) {
+    if (this.approvalBarriers.has(approval.id)) return;
+    let resolveBarrier, rejectBarrier;
+    const promise2 = new Promise((resolve14, reject) => {
+      resolveBarrier = resolve14;
+      rejectBarrier = reject;
+    });
+    this.approvalBarriers.set(approval.id, { sessionId: approval.session_id, promise: promise2, resolve: resolveBarrier, reject: rejectBarrier });
+  }
+  waitForApproval(record3, approval) {
+    if (!this.approvalRequiresConfirmation(approval)) {
+      if (this.approvalNeedsStoryDecision(approval)) {
+        this.writer.audit(record3.id, record3.project_root, "story.decision_required", { approval_id: approval.id, operation: approval.operation, popup: false });
+        return Promise.resolve(approval);
+      }
+      if (!this.autoApprovalHandler) return Promise.reject(new Error("\u9879\u76EE\u5185\u5B89\u5168\u64CD\u4F5C\u6267\u884C\u5668\u5C1A\u672A\u521D\u59CB\u5316"));
+      this.writer.audit(record3.id, record3.project_root, "approval.internal_auto_execute", { approval_id: approval.id, operation: approval.operation });
+      return this.autoApprovalHandler(approval);
+    }
+    const passthrough = Boolean(this.live.get(record3.id)?.currentApprovalPassthrough);
+    if (passthrough) {
+      this.ensureApprovalBarrier(approval);
+      this.approvalEvent(record3.id, approval);
+      this.writer.audit(record3.id, record3.project_root, "approval.wait_started", { approval_id: approval.id, operation: approval.operation, passthrough: true });
+      return Promise.resolve(approval);
+    }
+    return new Promise((resolveApproval, rejectApproval) => {
+      this.approvalWaiters.set(approval.id, { sessionId: record3.id, resolve: resolveApproval, reject: rejectApproval });
+      this.approvalEvent(record3.id, approval);
+      const autoApprove = Boolean(this.requireRecord(record3.id).auto_approve) || Boolean(this.live.get(record3.id)?.currentAutoApprove);
+      this.writer.audit(record3.id, record3.project_root, "approval.wait_started", { approval_id: approval.id, operation: approval.operation, auto_approve: autoApprove });
+      if (autoApprove && this.autoApprovalHandler) {
+        this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: record3.id, type: "approval.auto_started", at: (/* @__PURE__ */ new Date()).toISOString(), data: { approval_id: approval.id, operation: approval.operation } });
+        this.autoApprovalHandler(approval).then((resolved) => this.completeApproval(resolved)).catch((error51) => this.failApproval(approval.id, error51));
+      }
+    });
+  }
+  completeApproval(approval) {
+    const barrier = this.approvalBarriers.get(approval.id);
+    if (barrier) {
+      this.approvalBarriers.delete(approval.id);
+      barrier.resolve();
+    }
+    const waiter = this.approvalWaiters.get(approval.id);
+    if (!waiter) return;
+    this.approvalWaiters.delete(approval.id);
+    this.writer.audit(waiter.sessionId, approval.project_root, "approval.wait_completed", { approval_id: approval.id, status: approval.status });
+    this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: waiter.sessionId, type: "approval.resolved", at: (/* @__PURE__ */ new Date()).toISOString(), data: { approval_id: approval.id, status: approval.status, result: approval.result } });
+    waiter.resolve(approval);
+  }
+  failApproval(id, error51) {
+    const waiter = this.approvalWaiters.get(id);
+    if (!waiter) return;
+    this.approvalWaiters.delete(id);
+    const detail = error51 instanceof Error ? error51.message : String(error51);
+    this.writer.audit(waiter.sessionId, this.projectRoot, "approval.wait_failed", { approval_id: id, error: detail });
+    waiter.reject(error51 instanceof Error ? error51 : new Error(detail));
   }
   subscribe(sessionId, listener, lastEventId) {
     this.requireRecord(sessionId);
@@ -77368,12 +77864,13 @@ var PiSessionService = class {
   }
   persistFromHandle(record3, handle, status, error51 = "") {
     const state2 = handle.state(), now = (/* @__PURE__ */ new Date()).toISOString();
+    const latest = this.writer.agentSession(record3.id) || record3;
     const value = {
-      ...record3,
+      ...latest,
       session_file: state2.sessionFile,
       status: status || (state2.isStreaming ? "running" : "idle"),
-      model_provider: state2.model?.provider || record3.model_provider,
-      model_id: state2.model?.modelId || record3.model_id,
+      model_provider: state2.model?.provider || latest.model_provider,
+      model_id: state2.model?.modelId || latest.model_id,
       thinking_level: state2.thinkingLevel,
       last_error: error51,
       updated_at: now
@@ -77391,7 +77888,7 @@ var PiSessionService = class {
         this.emit(event);
       }
     });
-    const live = { handle, unsubscribe, promptTail: Promise.resolve() };
+    const live = { handle, unsubscribe, promptTail: Promise.resolve(), pending: 0, running: false, queueGeneration: 0, currentAutoApprove: false, currentApprovalPassthrough: false };
     this.live.set(record3.id, live);
     return live;
   }
@@ -77399,7 +77896,7 @@ var PiSessionService = class {
     const current = this.live.get(record3.id);
     if (current) return current;
     const restorableSessionFile = record3.session_file && (0, import_node_fs5.existsSync)(record3.session_file) ? record3.session_file : "";
-    const tools = createWebnovelDomainTools({ projectRoot: this.projectRoot, sessionId: record3.id, writer: this.writer, onApproval: (approval) => this.approvalEvent(record3.id, approval), ...this.ragSearch ? { ragSearch: this.ragSearch } : {}, ...this.memoryContext ? { memoryContext: this.memoryContext } : {} });
+    const tools = createWebnovelDomainTools({ projectRoot: this.projectRoot, sessionId: record3.id, writer: this.writer, onApproval: (approval) => this.waitForApproval(record3, approval), ...this.ragSearch ? { ragSearch: this.ragSearch } : {}, ...this.memoryContext ? { memoryContext: this.memoryContext } : {} });
     const handle = await this.backend.create({
       sessionId: record3.id,
       projectRoot: this.projectRoot,
@@ -77415,9 +77912,11 @@ var PiSessionService = class {
   }
   async create(input = {}) {
     if (this.closed) throw new AgentError("agent_internal_error", "Agent \u670D\u52A1\u5DF2\u7ECF\u5173\u95ED", 503);
+    const existing = this.list(1)[0];
+    if (existing && !input.fresh) return this.get(existing.id);
     const thinking = input.thinkingLevel || "medium";
     if (!THINKING_LEVELS.includes(thinking)) throw new AgentError("agent_bad_request", "\u65E0\u6548 thinking level");
-    const id = (0, import_node_crypto4.randomUUID)(), now = (/* @__PURE__ */ new Date()).toISOString();
+    const id = (0, import_node_crypto5.randomUUID)(), now = (/* @__PURE__ */ new Date()).toISOString();
     const record3 = {
       id,
       project_root: this.projectRoot,
@@ -77427,16 +77926,17 @@ var PiSessionService = class {
       model_provider: input.model?.provider || "",
       model_id: input.model?.modelId || "",
       thinking_level: thinking,
-      title: String(input.title || "").slice(0, 120),
+      title: input.fresh ? input.title?.trim() || `\u5168\u65B0\u521B\u4F5C\u4F1A\u8BDD ${this.writer.agentSessions(this.projectRoot, 500).length + 1}` : MAIN_SESSION_TITLE,
       last_error: "",
       created_at: now,
       updated_at: now,
-      rag_enabled: 0
+      rag_enabled: 0,
+      auto_approve: 0
     };
     this.writer.upsertAgentSession(record3);
     try {
       const live = await this.open(record3);
-      this.emit({ id: (0, import_node_crypto4.randomUUID)(), session_id: id, type: "session.ready", at: (/* @__PURE__ */ new Date()).toISOString(), data: { active_tools: live.handle.state().activeTools } });
+      this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: id, type: "session.ready", at: (/* @__PURE__ */ new Date()).toISOString(), data: { active_tools: live.handle.state().activeTools } });
       return this.get(id);
     } catch (error51) {
       this.writer.deleteAgentSession(id);
@@ -77445,49 +77945,136 @@ var PiSessionService = class {
   }
   async get(id) {
     const record3 = this.requireRecord(id), live = await this.open(record3), state2 = live.handle.state();
+    const rawUsage = state2.contextUsage && typeof state2.contextUsage === "object" ? state2.contextUsage : {};
+    const tokens = typeof rawUsage.tokens === "number" ? rawUsage.tokens : null;
+    const modelLimit = typeof rawUsage.contextWindow === "number" && rawUsage.contextWindow > 0 ? rawUsage.contextWindow : DEFAULT_CONTEXT_LIMIT;
+    const effectiveLimit = Math.min(DEFAULT_CONTEXT_LIMIT, modelLimit);
     return {
-      ...asRecord(this.persistFromHandle(record3, live.handle)),
+      ...asRecord(this.persistFromHandle(record3, live.handle, state2.isStreaming || live.running || live.pending > 0 ? "running" : record3.status === "failed" ? "failed" : "idle")),
       is_streaming: state2.isStreaming,
       is_compacting: state2.isCompacting,
+      queue_depth: live.pending,
+      waiting_approval_count: this.approvals("pending").filter((item) => item.session_id === id).length,
       messages: state2.messages,
-      context_usage: state2.contextUsage,
+      context_usage: {
+        tokens,
+        percent: tokens === null ? null : Math.round(tokens / effectiveLimit * 1e4) / 100,
+        context_window: modelLimit,
+        configured_limit: DEFAULT_CONTEXT_LIMIT,
+        effective_limit: effectiveLimit,
+        auto_compact_percent: NORMAL_COMPACT_PERCENT,
+        large_task_compact_percent: LARGE_TASK_COMPACT_PERCENT,
+        projected_safety_percent: PROJECTED_SAFETY_PERCENT,
+        compaction_strategy: "dynamic"
+      },
       active_tools: state2.activeTools,
       processing_logs: this.writer.agentAudit(id, 100)
     };
   }
-  async prompt(id, message) {
+  async prompt(id, message, options = {}) {
     const clean = message.trim();
     if (!clean || clean.length > 1e5) throw new AgentError("agent_bad_request", "\u6D88\u606F\u4E3A\u7A7A\u6216\u8D85\u8FC7 100000 \u5B57\u7B26");
     const record3 = this.requireRecord(id), live = await this.open(record3);
+    const queueGeneration = live.queueGeneration;
+    live.pending += 1;
+    this.persistFromHandle(record3, live.handle, "running");
+    this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: id, type: "run.queued", at: (/* @__PURE__ */ new Date()).toISOString(), data: { queue_depth: live.pending } });
     const run = async () => {
+      if (queueGeneration !== live.queueGeneration) return;
+      const allPendingApprovals = this.writer.approvals(this.projectRoot, "pending").filter((item) => item.session_id === id).sort((left, right) => left.created_at.localeCompare(right.created_at));
+      if (this.autoApprovalHandler) {
+        for (const approval of allPendingApprovals.filter((item) => !this.approvalRequiresConfirmation(item) && !this.approvalNeedsStoryDecision(item))) {
+          this.completeApproval(await this.autoApprovalHandler(approval));
+        }
+      }
+      const pendingApprovals = allPendingApprovals.filter((item) => this.approvalRequiresConfirmation(item));
+      for (const approval of pendingApprovals) {
+        if (!this.approvalWaiters.has(approval.id)) this.ensureApprovalBarrier(approval);
+      }
+      if (this.requireRecord(id).auto_approve && this.autoApprovalHandler) {
+        for (const approval of pendingApprovals) {
+          this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: id, type: "approval.auto_started", at: (/* @__PURE__ */ new Date()).toISOString(), data: { approval_id: approval.id, operation: approval.operation } });
+          this.completeApproval(await this.autoApprovalHandler(approval));
+        }
+      }
+      const barriers = [...this.approvalBarriers.values()].filter((item) => item.sessionId === id).map((item) => item.promise);
+      if (barriers.length) await Promise.all(barriers);
+      live.pending = Math.max(0, live.pending - 1);
+      live.running = true;
+      live.currentAutoApprove = Boolean(options.autoApprove);
+      live.currentApprovalPassthrough = Boolean(options.approvalPassthrough);
       this.persistFromHandle(record3, live.handle, "running");
       try {
-        let prompt = clean;
+        let prompt = injectRuntimeFileToolContext(clean);
+        if (prompt !== clean) this.writer.audit(id, record3.project_root, "agent.file_capability_injected", { tools: ["story_file_list", "story_file_read", "story_file_write", "story_file_rename"] });
         if (record3.rag_enabled && this.ragSearch) {
           const query = clean.replace(/\[AGENT_REFERENCE_CONTEXT\][\s\S]*?\[\/AGENT_REFERENCE_CONTEXT\]/g, "").slice(0, 200).trim() || clean.slice(0, 200);
           const context = await this.ragSearch(query, 8);
-          prompt = `${clean}
+          prompt = `${prompt}
 
 [AUTO_RAG_CONTEXT]
 \u672C\u4F1A\u8BDD\u5DF2\u5F00\u542F\u81EA\u52A8\u6545\u4E8B\u68C0\u7D22\u3002\u4EE5\u4E0B\u662F story_search \u7684\u5B9E\u9645\u68C0\u7D22\u7ED3\u679C\uFF0C\u8BF7\u4F18\u5148\u4F9D\u636E\u7ED3\u679C\u56DE\u7B54\uFF1B\u82E5\u53D1\u751F\u964D\u7EA7\u8BF7\u660E\u786E\u8BF4\u660E\u3002
 ${JSON.stringify(context)}
 [/AUTO_RAG_CONTEXT]`;
         }
+        const usage = live.handle.state().contextUsage;
+        const tokens = typeof usage?.tokens === "number" ? usage.tokens : null;
+        const modelLimit = typeof usage?.contextWindow === "number" && usage.contextWindow > 0 ? usage.contextWindow : DEFAULT_CONTEXT_LIMIT;
+        const effectiveLimit = Math.min(DEFAULT_CONTEXT_LIMIT, modelLimit);
+        if (tokens !== null) {
+          const decision = contextCompactionDecision(tokens, effectiveLimit, prompt);
+          this.writer.audit(id, record3.project_root, "context.compaction_evaluated", decision);
+          if (decision.should_compact) {
+            this.writer.audit(id, record3.project_root, "context.auto_compact_started", { ...decision, configured_limit: DEFAULT_CONTEXT_LIMIT, model_limit: modelLimit });
+            await live.handle.compact("\u4FDD\u7559\u5C0F\u8BF4\u4E8B\u5B9E\u3001\u4F5C\u8005\u660E\u786E\u8981\u6C42\u3001\u672A\u5B8C\u6210\u4EFB\u52A1\u3001\u5BA1\u6279\u72B6\u6001\u3001\u5173\u952E\u521B\u4F5C\u51B3\u7B56\u548C\u6700\u8FD1\u5BF9\u8BDD\uFF1B\u538B\u7F29\u91CD\u590D\u8BA8\u8BBA\u4E0E\u5DF2\u5B8C\u6210\u8FC7\u7A0B\u3002");
+            this.writer.audit(id, record3.project_root, "context.auto_compact_completed", { ...decision, before_tokens: tokens });
+          }
+        }
         await live.handle.prompt(prompt);
-        this.persistFromHandle(record3, live.handle, "idle");
+        this.persistFromHandle(record3, live.handle, live.pending > 0 ? "running" : "idle");
       } catch (error51) {
         const message2 = error51 instanceof Error ? error51.message : String(error51);
         this.persistFromHandle(record3, live.handle, "failed", message2);
-        this.emit({ id: (0, import_node_crypto4.randomUUID)(), session_id: id, type: "run.failed", at: (/* @__PURE__ */ new Date()).toISOString(), data: { error: message2 } });
+        this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: id, type: "run.failed", at: (/* @__PURE__ */ new Date()).toISOString(), data: { error: message2 } });
+      } finally {
+        live.running = false;
+        live.currentAutoApprove = false;
+        live.currentApprovalPassthrough = false;
       }
     };
     live.promptTail = live.promptTail.then(run, run);
     return { accepted: true, session_id: id };
   }
+  async promptAndWait(id, message, options = {}) {
+    const live = await this.open(this.requireRecord(id));
+    await this.prompt(id, message, options);
+    await live.promptTail;
+    const record3 = this.requireRecord(id);
+    if (record3.status === "failed") throw new AgentError("agent_internal_error", record3.last_error || "Agent run failed", 502);
+    return this.get(id);
+  }
   async setRagEnabled(id, enabled) {
     const record3 = this.requireRecord(id);
     this.writer.setAgentSessionRag(id, enabled);
     this.writer.audit(id, record3.project_root, "session.rag_changed", { enabled });
+    return this.get(id);
+  }
+  async setAutoApprove(id, enabled) {
+    const record3 = this.requireRecord(id);
+    this.writer.setAgentSessionAutoApprove(id, enabled);
+    this.writer.audit(id, record3.project_root, "session.auto_approve_changed", { enabled });
+    if (enabled && this.autoApprovalHandler) {
+      const pending = this.approvals("pending").filter((item) => item.session_id === id).sort((left, right) => left.created_at.localeCompare(right.created_at));
+      for (const approval of pending) {
+        this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: id, type: "approval.auto_started", at: (/* @__PURE__ */ new Date()).toISOString(), data: { approval_id: approval.id, operation: approval.operation } });
+        try {
+          this.completeApproval(await this.autoApprovalHandler(approval));
+        } catch (error51) {
+          this.failApproval(approval.id, error51);
+          throw error51;
+        }
+      }
+    }
     return this.get(id);
   }
   async steer(id, message) {
@@ -77498,12 +78085,17 @@ ${JSON.stringify(context)}
   }
   async abort(id) {
     const live = await this.open(this.requireRecord(id));
+    live.queueGeneration += 1;
+    live.pending = 0;
     await live.handle.abort();
     this.persistFromHandle(this.requireRecord(id), live.handle, "idle");
-    this.emit({ id: (0, import_node_crypto4.randomUUID)(), session_id: id, type: "run.aborted", at: (/* @__PURE__ */ new Date()).toISOString(), data: {} });
+    this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: id, type: "run.aborted", at: (/* @__PURE__ */ new Date()).toISOString(), data: { queue_depth: 0 } });
   }
   async compact(id, instructions) {
-    await (await this.open(this.requireRecord(id))).handle.compact(instructions);
+    const record3 = this.requireRecord(id), live = await this.open(record3);
+    this.writer.audit(id, record3.project_root, "context.manual_compact_started", {});
+    await live.handle.compact(instructions || "\u4FDD\u7559\u5C0F\u8BF4\u4E8B\u5B9E\u3001\u4F5C\u8005\u8981\u6C42\u3001\u672A\u5B8C\u6210\u4EFB\u52A1\u3001\u5BA1\u6279\u72B6\u6001\u548C\u5173\u952E\u521B\u4F5C\u51B3\u7B56\uFF0C\u538B\u7F29\u91CD\u590D\u5185\u5BB9\u3002");
+    this.writer.audit(id, record3.project_root, "context.manual_compact_completed", {});
   }
   async remove(id) {
     const record3 = this.requireRecord(id), live = this.live.get(id);
@@ -77512,11 +78104,19 @@ ${JSON.stringify(context)}
     live?.handle.dispose();
     this.live.delete(id);
     this.writer.deleteAgentSession(id);
-    this.emit({ id: (0, import_node_crypto4.randomUUID)(), session_id: id, type: "session.closed", at: (/* @__PURE__ */ new Date()).toISOString(), data: {} });
+    this.emit({ id: (0, import_node_crypto5.randomUUID)(), session_id: id, type: "session.closed", at: (/* @__PURE__ */ new Date()).toISOString(), data: {} });
     this.writer.audit(id, record3.project_root, "session.deleted", {});
   }
   async close() {
     this.closed = true;
+    for (const [id, waiter] of this.approvalWaiters) {
+      waiter.reject(new Error("Agent \u670D\u52A1\u5173\u95ED\uFF0C\u5BA1\u6279\u7B49\u5F85\u5DF2\u4E2D\u6B62"));
+      this.approvalWaiters.delete(id);
+    }
+    for (const [id, barrier] of this.approvalBarriers) {
+      barrier.resolve();
+      this.approvalBarriers.delete(id);
+    }
     for (const [id, live] of this.live) {
       if (live.handle.state().isStreaming) await live.handle.abort().catch(() => {
       });
@@ -77613,10 +78213,10 @@ async function testRagConnection(target, config2, apiKey, fetchImpl = globalThis
 var ragTestEndpoint = endpoint;
 
 // src/server/rag-runtime.ts
-var import_node_crypto5 = require("node:crypto");
+var import_node_crypto6 = require("node:crypto");
 var import_node_fs6 = require("node:fs");
 var import_promises10 = require("node:fs/promises");
-var import_node_path8 = require("node:path");
+var import_node_path9 = require("node:path");
 var import_node_sqlite4 = require("node:sqlite");
 function priority(settings2, target) {
   const configured = String(settings2[`${target}_model`] || "").trim();
@@ -77646,14 +78246,14 @@ var RagRuntime = class {
     this.getSettings = getSettings;
     this.getSecret = getSecret;
     this.fetchImpl = fetchImpl;
-    this.webnovelDir = (0, import_node_path8.join)(projectRoot, ".webnovel");
-    this.logPath = (0, import_node_path8.join)(this.webnovelDir, "rag-process-log.jsonl");
+    this.webnovelDir = (0, import_node_path9.join)(projectRoot, ".webnovel");
+    this.logPath = (0, import_node_path9.join)(this.webnovelDir, "rag-process-log.jsonl");
   }
   webnovelDir;
   logPath;
   async log(phase, status, detail) {
     await (0, import_promises10.mkdir)(this.webnovelDir, { recursive: true });
-    await (0, import_promises10.appendFile)(this.logPath, `${JSON.stringify({ id: (0, import_node_crypto5.randomUUID)(), phase, status, ...detail, created_at: (/* @__PURE__ */ new Date()).toISOString() })}
+    await (0, import_promises10.appendFile)(this.logPath, `${JSON.stringify({ id: (0, import_node_crypto6.randomUUID)(), phase, status, ...detail, created_at: (/* @__PURE__ */ new Date()).toISOString() })}
 `, "utf8");
   }
   async embedding(query, settings2) {
@@ -77691,8 +78291,8 @@ var RagRuntime = class {
     return void 0;
   }
   async indexFile(path, chapter) {
-    const startedAt = Date.now(), databasePath = (0, import_node_path8.join)(this.webnovelDir, "vectors.db");
-    const source = (0, import_node_path8.relative)(this.projectRoot, path).replaceAll("\\", "/");
+    const startedAt = Date.now(), databasePath = (0, import_node_path9.join)(this.webnovelDir, "vectors.db");
+    const source = (0, import_node_path9.relative)(this.projectRoot, path).replaceAll("\\", "/");
     await this.log("incremental_index_started", "running", { chapter, source_file: source, detail: `\u5F00\u59CB\u66F4\u65B0\u7B2C ${chapter} \u7AE0\u5411\u91CF\u7D22\u5F15` });
     if (!(0, import_node_fs6.existsSync)(databasePath)) {
       await this.log("incremental_index_skipped", "skipped", { chapter, source_file: source, detail: "vectors.db \u4E0D\u5B58\u5728" });
@@ -77718,7 +78318,7 @@ ${paragraph}`;
         chunks.forEach((text2, index) => {
           const vector = embedded.vectors[index], buffer = Buffer.alloc(vector.length * 4);
           vector.forEach((value, offset) => buffer.writeFloatLE(value, offset * 4));
-          insert.run((0, import_node_crypto5.createHash)("sha256").update(`${source}:${index + 1}:${text2}`).digest("hex"), chapter, index + 1, text2, buffer, null, "scene", source);
+          insert.run((0, import_node_crypto6.createHash)("sha256").update(`${source}:${index + 1}:${text2}`).digest("hex"), chapter, index + 1, text2, buffer, null, "scene", source);
         });
         database.exec("COMMIT");
       } catch (error51) {
@@ -77739,13 +78339,13 @@ ${paragraph}`;
     }
   }
   async reindex() {
-    const startedAt = Date.now(), databasePath = (0, import_node_path8.join)(this.webnovelDir, "vectors.db");
+    const startedAt = Date.now(), databasePath = (0, import_node_path9.join)(this.webnovelDir, "vectors.db");
     if (!(0, import_node_fs6.existsSync)(databasePath)) throw new Error("vectors.db \u4E0D\u5B58\u5728\uFF0C\u8BF7\u5148\u521D\u59CB\u5316 Vector DB");
     const files = [];
     const visit = async (directory) => {
       for (const entry of await (0, import_promises10.readdir)(directory, { withFileTypes: true })) {
         if (entry.isDirectory() && [".webnovel", ".story-system", "node_modules", ".git"].includes(entry.name)) continue;
-        const path = (0, import_node_path8.join)(directory, entry.name);
+        const path = (0, import_node_path9.join)(directory, entry.name);
         if (entry.isDirectory()) await visit(path);
         else if (/\.md$/i.test(entry.name)) files.push(path);
       }
@@ -77753,7 +78353,7 @@ ${paragraph}`;
     await visit(this.projectRoot);
     const chunks = [];
     for (const file2 of files) {
-      const source = (0, import_node_path8.relative)(this.projectRoot, file2).replaceAll("\\", "/"), content = (await (0, import_promises10.readFile)(file2, "utf8")).trim();
+      const source = (0, import_node_path9.relative)(this.projectRoot, file2).replaceAll("\\", "/"), content = (await (0, import_promises10.readFile)(file2, "utf8")).trim();
       if (!content) continue;
       const chapter = Number(source.match(/(?:第|chapter[_ -]?)(\d+)/i)?.[1] || 0);
       const paragraphs = content.split(/\n{2,}/).map((item) => item.trim()).filter(Boolean);
@@ -77761,7 +78361,7 @@ ${paragraph}`;
       const push = () => {
         if (!current) return;
         scene += 1;
-        chunks.push({ id: (0, import_node_crypto5.createHash)("sha256").update(`${source}:${scene}:${current}`).digest("hex"), content: current, source, chapter, scene });
+        chunks.push({ id: (0, import_node_crypto6.createHash)("sha256").update(`${source}:${scene}:${current}`).digest("hex"), content: current, source, chapter, scene });
         current = "";
       };
       for (const paragraph of paragraphs) {
@@ -77773,7 +78373,7 @@ ${paragraph}` : paragraph;
           const part = current.slice(0, 1200);
           current = current.slice(1e3);
           scene += 1;
-          chunks.push({ id: (0, import_node_crypto5.createHash)("sha256").update(`${source}:${scene}:${part}`).digest("hex"), content: part, source, chapter, scene });
+          chunks.push({ id: (0, import_node_crypto6.createHash)("sha256").update(`${source}:${scene}:${part}`).digest("hex"), content: part, source, chapter, scene });
         }
       }
       push();
@@ -77844,7 +78444,7 @@ ${paragraph}` : paragraph;
     return void 0;
   }
   async lexicalFallback(query, limit, reason) {
-    const path = (0, import_node_path8.join)(this.webnovelDir, "index.db"), results = [];
+    const path = (0, import_node_path9.join)(this.webnovelDir, "index.db"), results = [];
     if ((0, import_node_fs6.existsSync)(path)) {
       const database = new import_node_sqlite4.DatabaseSync(path, { readOnly: true });
       try {
@@ -77860,7 +78460,7 @@ ${paragraph}` : paragraph;
     return { query, mode: "lexical_fallback", results: results.slice(0, limit), degraded_reason: reason };
   }
   async search(query, limit = 8, chapter) {
-    const startedAt = Date.now(), path = (0, import_node_path8.join)(this.webnovelDir, "vectors.db");
+    const startedAt = Date.now(), path = (0, import_node_path9.join)(this.webnovelDir, "vectors.db");
     await this.log("query_received", "running", { query, limit, chapter });
     if (!(0, import_node_fs6.existsSync)(path)) return this.lexicalFallback(query, limit, "vectors.db \u4E0D\u5B58\u5728");
     const database = new import_node_sqlite4.DatabaseSync(path, { readOnly: true });
@@ -77888,13 +78488,13 @@ ${paragraph}` : paragraph;
 var import_node_sqlite6 = require("node:sqlite");
 var import_node_fs8 = require("node:fs");
 var import_promises12 = require("node:fs/promises");
-var import_node_path10 = require("node:path");
+var import_node_path11 = require("node:path");
 
 // src/server/novel-init-service.ts
 var import_node_sqlite5 = require("node:sqlite");
 var import_node_fs7 = require("node:fs");
 var import_promises11 = require("node:fs/promises");
-var import_node_path9 = require("node:path");
+var import_node_path10 = require("node:path");
 var stringFields = [
   "title",
   "genre",
@@ -77961,7 +78561,34 @@ function initMissingFields(value) {
 }
 function parseModelJson(content) {
   const clean = content.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-  const value = JSON.parse(clean);
+  let candidate = clean;
+  const start = candidate.indexOf("{");
+  if (start >= 0) {
+    let depth = 0, quoted = false, escaped = false, end = -1;
+    for (let index = start; index < candidate.length; index += 1) {
+      const character = candidate[index];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (quoted && character === "\\") {
+        escaped = true;
+        continue;
+      }
+      if (character === '"') {
+        quoted = !quoted;
+        continue;
+      }
+      if (quoted) continue;
+      if (character === "{") depth += 1;
+      if (character === "}" && --depth === 0) {
+        end = index + 1;
+        break;
+      }
+    }
+    if (end > start) candidate = candidate.slice(start, end);
+  }
+  const value = JSON.parse(candidate);
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("DeepSeek \u8FD4\u56DE\u7684\u521D\u59CB\u5316\u7ED3\u679C\u4E0D\u662F JSON \u5BF9\u8C61");
   return value;
 }
@@ -78014,15 +78641,15 @@ async function createNovelProject(workspaceRoot, raw) {
   const draft = normalizeInitDraft(raw);
   const missing = initMissingFields(draft);
   if (missing.length) throw new Error(`\u521D\u59CB\u5316\u4FE1\u606F\u4E0D\u8DB3\uFF1A${missing.join("\u3001")}`);
-  const workspace = (0, import_node_path9.resolve)(workspaceRoot);
+  const workspace = (0, import_node_path10.resolve)(workspaceRoot);
   const workspaceInfo = await (0, import_promises11.stat)(workspace).catch(() => void 0);
   if (!workspaceInfo?.isDirectory()) throw new Error("\u4FDD\u5B58\u4F4D\u7F6E\u4E0D\u5B58\u5728\u6216\u4E0D\u662F\u76EE\u5F55");
-  const runtimeRoot = (0, import_node_path9.resolve)(process.cwd());
-  if (workspace === runtimeRoot || workspace.startsWith(`${runtimeRoot}${import_node_path9.sep}`)) throw new Error("\u4E0D\u80FD\u5728\u5E94\u7528\u7A0B\u5E8F\u76EE\u5F55\u5185\u521B\u5EFA\u5C0F\u8BF4\u9879\u76EE");
+  const runtimeRoot = (0, import_node_path10.resolve)(process.cwd());
+  if (workspace === runtimeRoot || workspace.startsWith(`${runtimeRoot}${import_node_path10.sep}`)) throw new Error("\u4E0D\u80FD\u5728\u5E94\u7528\u7A0B\u5E8F\u76EE\u5F55\u5185\u521B\u5EFA\u5C0F\u8BF4\u9879\u76EE");
   const slug = safeSlug(text(draft.title));
-  const projectRoot = (0, import_node_path9.resolve)(workspace, slug);
-  const relativeTarget = (0, import_node_path9.relative)(workspace, projectRoot);
-  if (!relativeTarget || relativeTarget.startsWith("..") || projectRoot.includes(`${import_node_path9.sep}.webnovel${import_node_path9.sep}`)) throw new Error("\u9879\u76EE\u76EE\u5F55\u4E0D\u5B89\u5168");
+  const projectRoot = (0, import_node_path10.resolve)(workspace, slug);
+  const relativeTarget = (0, import_node_path10.relative)(workspace, projectRoot);
+  if (!relativeTarget || relativeTarget.startsWith("..") || projectRoot.includes(`${import_node_path10.sep}.webnovel${import_node_path10.sep}`)) throw new Error("\u9879\u76EE\u76EE\u5F55\u4E0D\u5B89\u5168");
   if ((0, import_node_fs7.existsSync)(projectRoot)) {
     const files = await (0, import_promises11.readdir)(projectRoot);
     if (files.length) throw new Error(`\u76EE\u6807\u76EE\u5F55\u5DF2\u5B58\u5728\u4E14\u975E\u7A7A\uFF1A${projectRoot}`);
@@ -78032,11 +78659,11 @@ async function createNovelProject(workspaceRoot, raw) {
   const sellingPoints = list(draft.core_selling_points);
   const now = (/* @__PURE__ */ new Date()).toISOString();
   await Promise.all([
-    (0, import_promises11.mkdir)((0, import_node_path9.join)(projectRoot, ".webnovel"), { recursive: true }),
-    (0, import_promises11.mkdir)((0, import_node_path9.join)(projectRoot, ".story-system"), { recursive: true }),
-    (0, import_promises11.mkdir)((0, import_node_path9.join)(projectRoot, "\u8BBE\u5B9A\u96C6"), { recursive: true }),
-    (0, import_promises11.mkdir)((0, import_node_path9.join)(projectRoot, "\u5927\u7EB2"), { recursive: true }),
-    (0, import_promises11.mkdir)((0, import_node_path9.join)(projectRoot, "\u6B63\u6587"), { recursive: true })
+    (0, import_promises11.mkdir)((0, import_node_path10.join)(projectRoot, ".webnovel"), { recursive: true }),
+    (0, import_promises11.mkdir)((0, import_node_path10.join)(projectRoot, ".story-system"), { recursive: true }),
+    (0, import_promises11.mkdir)((0, import_node_path10.join)(projectRoot, "\u8BBE\u5B9A\u96C6"), { recursive: true }),
+    (0, import_promises11.mkdir)((0, import_node_path10.join)(projectRoot, "\u5927\u7EB2"), { recursive: true }),
+    (0, import_promises11.mkdir)((0, import_node_path10.join)(projectRoot, "\u6B63\u6587"), { recursive: true })
   ]);
   const state2 = {
     project_info: {
@@ -78133,21 +78760,21 @@ ${hardConstraints.map((item) => `- \u786C\u7EA6\u675F\uFF1A${item}`).join("\n")}
     created_at: now
   };
   await Promise.all([
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, ".webnovel", "state.json"), `${JSON.stringify(state2, null, 2)}
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, ".webnovel", "state.json"), `${JSON.stringify(state2, null, 2)}
 `, "utf8"),
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, ".webnovel", "idea_bank.json"), `${JSON.stringify(ideaBank, null, 2)}
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, ".webnovel", "idea_bank.json"), `${JSON.stringify(ideaBank, null, 2)}
 `, "utf8"),
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, "\u8BBE\u5B9A\u96C6", "\u4E16\u754C\u89C2.md"), world, "utf8"),
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, "\u8BBE\u5B9A\u96C6", "\u529B\u91CF\u4F53\u7CFB.md"), power, "utf8"),
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, "\u8BBE\u5B9A\u96C6", "\u4E3B\u89D2\u5361.md"), protagonist, "utf8"),
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, "\u8BBE\u5B9A\u96C6", "\u53CD\u6D3E\u8BBE\u8BA1.md"), antagonist, "utf8"),
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, "\u5927\u7EB2", "\u603B\u7EB2.md"), outline, "utf8"),
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, ".story-system", "MASTER_SETTING.json"), `${JSON.stringify(master, null, 2)}
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, "\u8BBE\u5B9A\u96C6", "\u4E16\u754C\u89C2.md"), world, "utf8"),
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, "\u8BBE\u5B9A\u96C6", "\u529B\u91CF\u4F53\u7CFB.md"), power, "utf8"),
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, "\u8BBE\u5B9A\u96C6", "\u4E3B\u89D2\u5361.md"), protagonist, "utf8"),
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, "\u8BBE\u5B9A\u96C6", "\u53CD\u6D3E\u8BBE\u8BA1.md"), antagonist, "utf8"),
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, "\u5927\u7EB2", "\u603B\u7EB2.md"), outline, "utf8"),
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, ".story-system", "MASTER_SETTING.json"), `${JSON.stringify(master, null, 2)}
 `, "utf8"),
-    (0, import_promises11.writeFile)((0, import_node_path9.join)(projectRoot, ".story-system", "anti_patterns.json"), `${JSON.stringify({ anti_trope: draft.anti_trope, hard_constraints: hardConstraints }, null, 2)}
+    (0, import_promises11.writeFile)((0, import_node_path10.join)(projectRoot, ".story-system", "anti_patterns.json"), `${JSON.stringify({ anti_trope: draft.anti_trope, hard_constraints: hardConstraints }, null, 2)}
 `, "utf8")
   ]);
-  ensureNovelIndexSchema((0, import_node_path9.join)(projectRoot, ".webnovel", "index.db"));
+  ensureNovelIndexSchema((0, import_node_path10.join)(projectRoot, ".webnovel", "index.db"));
   return { project_root: projectRoot, project_slug: slug, created: true, files: [".webnovel/state.json", ".webnovel/idea_bank.json", "\u8BBE\u5B9A\u96C6/\u4E16\u754C\u89C2.md", "\u8BBE\u5B9A\u96C6/\u529B\u91CF\u4F53\u7CFB.md", "\u8BBE\u5B9A\u96C6/\u4E3B\u89D2\u5361.md", "\u8BBE\u5B9A\u96C6/\u53CD\u6D3E\u8BBE\u8BA1.md", "\u5927\u7EB2/\u603B\u7EB2.md", ".story-system/MASTER_SETTING.json"] };
 }
 
@@ -78179,11 +78806,66 @@ async function jsonFile(path) {
     return void 0;
   }
 }
-async function manuscriptFiles(root) {
-  const directory = (0, import_node_path10.join)(root, "\u6B63\u6587");
+async function markdownFiles(root, directoryName) {
+  const directory = (0, import_node_path11.join)(root, directoryName);
   if (!(0, import_node_fs8.existsSync)(directory)) return [];
-  const entries = await (0, import_promises12.readdir)(directory, { withFileTypes: true });
-  return entries.filter((entry) => entry.isFile() && /\.(md|txt|markdown)$/i.test(entry.name)).map((entry) => ({ path: (0, import_node_path10.join)(directory, entry.name), name: entry.name }));
+  const result = [];
+  const visit = async (current) => {
+    const entries = await (0, import_promises12.readdir)(current, { withFileTypes: true });
+    for (const entry of entries) {
+      const path = (0, import_node_path11.join)(current, entry.name);
+      if (entry.isDirectory()) await visit(path);
+      else if (entry.isFile() && /\.(md|txt|markdown)$/i.test(entry.name)) {
+        result.push({ path, name: entry.name, location: (0, import_node_path11.relative)(root, path).replaceAll("\\", "/") });
+      }
+    }
+  };
+  await visit(directory);
+  return result.sort((left, right) => left.location.localeCompare(right.location, "zh-CN", { numeric: true, sensitivity: "base" }));
+}
+async function manuscriptFiles(root) {
+  const directory = (0, import_node_path11.join)(root, "\u6B63\u6587");
+  if (!(0, import_node_fs8.existsSync)(directory)) return [];
+  return markdownFiles(root, "\u6B63\u6587");
+}
+async function legacyForeshadowing(root) {
+  const path = (0, import_node_path11.join)(root, "\u8FFD\u8E2A", "\u4F0F\u7B14.md");
+  if (!(0, import_node_fs8.existsSync)(path)) return [];
+  const content = await (0, import_promises12.readFile)(path, "utf8").catch(() => "");
+  const chapter = (value) => {
+    const match = value.match(/(?:第\s*)?(\d+)\s*(?:章)?/);
+    const parsed2 = Number(match?.[1] || 0);
+    return parsed2 > 0 ? parsed2 : void 0;
+  };
+  const tier = (value) => value.includes("\u9AD8") ? "\u6838\u5FC3" : value.includes("\u4F4E") ? "\u88C5\u9970" : "\u652F\u7EBF";
+  const rows = [];
+  for (const line of content.split(/\r?\n/)) {
+    if (!/^\s*\|/.test(line)) continue;
+    const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
+    if (cells.length < 5 || !/^F\d+/i.test(cells[0] || "")) continue;
+    const plantedChapter = chapter(cells[2] || "");
+    const targetChapter = chapter(cells[3] || "");
+    const status = cells[4] || "\u5DF2\u57CB";
+    rows.push({
+      source_id: cells[0],
+      content: cells[1] || cells[0],
+      status,
+      tier: tier(cells[5] || ""),
+      ...plantedChapter ? { planted_chapter: plantedChapter } : {},
+      ...targetChapter ? { target_chapter: targetChapter } : {},
+      .../(?:已回收|已完成|已解决)/.test(status) && targetChapter ? { resolved_chapter: targetChapter } : {},
+      source: "\u8FFD\u8E2A/\u4F0F\u7B14.md"
+    });
+  }
+  return rows;
+}
+function chapterNumber(name, fallback) {
+  const match = name.match(/第\s*(\d+)\s*章|chapter[_\s-]*(\d+)/i);
+  return Number(match?.[1] || match?.[2] || fallback);
+}
+function chapterTitle(name, content) {
+  const heading = content.match(/^#\s*(?:第\s*\d+\s*章\s*)?(.+)$/m)?.[1]?.trim();
+  return heading || name.replace(/\.(md|txt|markdown)$/i, "").replace(/^第\s*\d+\s*章[_\s-]*/, "");
 }
 function tableCounts(path) {
   if (!(0, import_node_fs8.existsSync)(path)) return { tables: /* @__PURE__ */ new Set(), counts: {}, error: "index.db \u4E0D\u5B58\u5728" };
@@ -78201,21 +78883,29 @@ function tableCounts(path) {
   }
 }
 async function inspectExistingProject(inputPath) {
-  const root = (0, import_node_path10.resolve)(inputPath);
-  const statePath = (0, import_node_path10.join)(root, ".webnovel", "state.json");
+  const root = (0, import_node_path11.resolve)(inputPath);
+  const statePath = (0, import_node_path11.join)(root, ".webnovel", "state.json");
   const state2 = await jsonFile(statePath);
   const manuscripts = await manuscriptFiles(root).catch(() => []);
-  const database = tableCounts((0, import_node_path10.join)(root, ".webnovel", "index.db"));
-  const hasStorySystem = (0, import_node_fs8.existsSync)((0, import_node_path10.join)(root, ".story-system"));
+  const [outlines, settings2, tracking] = await Promise.all([
+    markdownFiles(root, "\u5927\u7EB2").catch(() => []),
+    Promise.all(["\u8BBE\u5B9A", "\u8BBE\u5B9A\u96C6"].map((directory) => markdownFiles(root, directory).catch(() => []))).then((groups) => groups.flat()),
+    markdownFiles(root, "\u8FFD\u8E2A").catch(() => [])
+  ]);
+  const database = tableCounts((0, import_node_path11.join)(root, ".webnovel", "index.db"));
+  const hasStorySystem = (0, import_node_fs8.existsSync)((0, import_node_path11.join)(root, ".story-system"));
   const recognized = Boolean(state2 || manuscripts.length || hasStorySystem);
   const validProject = Boolean(state2);
+  const legacyDocuments = { manuscripts: manuscripts.length, outlines: outlines.length, settings: settings2.length, tracking: tracking.length };
+  const canInitializeLegacy = !validProject && manuscripts.length > 0;
+  const projectKind = validProject ? "initialized" : canInitializeLegacy ? "legacy" : "unrecognized";
   const missingTables = tableNames.filter((table) => !database.tables.has(table));
   const foreshadowing = Array.isArray(state2?.plot_threads?.foreshadowing) ? state2.plot_threads.foreshadowing.length : 0;
   const features = [
     { key: "skeleton", label: "\u9879\u76EE\u9AA8\u67B6", status: validProject && hasStorySystem ? "ready" : recognized ? "partial" : "missing", detail: validProject ? hasStorySystem ? "\u72B6\u6001\u6587\u4EF6\u4E0E Story System \u5747\u5B58\u5728" : "\u7F3A\u5C11 .story-system" : "\u7F3A\u5C11 .webnovel/state.json" },
     { key: "overview", label: "\u603B\u89C8", status: state2 && database.tables.has("chapters") ? "ready" : state2 ? "partial" : "missing", detail: state2 && database.tables.has("chapters") ? `\u5DF2\u7D22\u5F15 ${database.counts.chapters || 0} \u7AE0` : "\u9700\u8981\u72B6\u6001\u6587\u4EF6\u548C\u7AE0\u8282\u7D22\u5F15", count: database.counts.chapters || 0 },
     { key: "characters", label: "\u89D2\u8272\u56FE\u9274", status: database.tables.has("entities") && database.tables.has("relationships") ? database.counts.entities ? "ready" : "partial" : "missing", detail: database.tables.has("entities") ? `\u89D2\u8272/\u5B9E\u4F53 ${database.counts.entities || 0} \u4E2A\uFF0C\u5173\u7CFB ${database.counts.relationships || 0} \u6761` : "\u7F3A\u5C11\u5B9E\u4F53\u4E0E\u5173\u7CFB\u8868", count: database.counts.entities || 0 },
-    { key: "pacing", label: "\u8282\u594F\u96F7\u8FBE", status: database.tables.has("chapters") ? database.counts.chapters ? "ready" : "partial" : "missing", detail: database.tables.has("chapters") ? `\u53EF\u5206\u6790 ${database.counts.chapters || 0} \u7AE0` : "\u7F3A\u5C11\u7AE0\u8282\u8D8B\u52BF\u6570\u636E", count: database.counts.chapters || 0 },
+    { key: "pacing", label: "\u8282\u594F\u96F7\u8FBE", status: database.tables.has("chapter_reading_power") ? database.counts.chapter_reading_power ? "ready" : "partial" : "missing", detail: database.tables.has("chapter_reading_power") ? database.counts.chapter_reading_power ? `\u5DF2\u751F\u6210 ${database.counts.chapter_reading_power} \u7AE0\u8282\u594F\u6295\u5F71` : `\u5DF2\u7D22\u5F15 ${database.counts.chapters || 0} \u7AE0\uFF0C\u5C1A\u672A\u751F\u6210\u8282\u594F\u6295\u5F71\uFF1B\u540E\u7EED\u7AE0\u8282\u5B9A\u7A3F\u65F6\u4F1A\u81EA\u52A8\u8865\u5145` : "\u7F3A\u5C11\u8282\u594F\u6295\u5F71\u6570\u636E\u8868", count: database.counts.chapter_reading_power || 0 },
     { key: "foreshadowing", label: "\u4F0F\u7B14\u8FFD\u8E2A", status: state2?.plot_threads ? foreshadowing ? "ready" : "partial" : "missing", detail: state2?.plot_threads ? `\u5DF2\u8BB0\u5F55 ${foreshadowing} \u6761\u4F0F\u7B14` : "\u72B6\u6001\u6587\u4EF6\u7F3A\u5C11 plot_threads", count: foreshadowing },
     { key: "manuscripts", label: "\u6B63\u6587\u6587\u4EF6", status: manuscripts.length ? "ready" : "missing", detail: `\u8BC6\u522B\u5230 ${manuscripts.length} \u4E2A\u6B63\u6587\u6587\u4EF6`, count: manuscripts.length }
   ];
@@ -78228,45 +78918,150 @@ async function inspectExistingProject(inputPath) {
     ...missingTables.length ? [`\u7D22\u5F15\u7F3A\u5C11\u6570\u636E\u8868\uFF1A${missingTables.join("\u3001")}`] : [],
     ...manuscripts.length && database.tables.has("chapters") && manuscripts.length !== (database.counts.chapters || 0) ? [`\u6B63\u6587\u6587\u4EF6 ${manuscripts.length} \u4E2A\uFF0C\u4F46\u7D22\u5F15\u7AE0\u8282 ${database.counts.chapters || 0} \u6761`] : []
   ];
-  return { project_root: root, recognized, valid_project: validProject, title: String(state2?.project_info?.title || state2?.title || (0, import_node_path10.basename)(root)), completeness, features, issues, can_repair: validProject };
+  return {
+    project_root: root,
+    recognized,
+    valid_project: validProject,
+    title: String(state2?.project_info?.title || state2?.title || (0, import_node_path11.basename)(root)),
+    completeness,
+    features,
+    issues,
+    can_repair: validProject,
+    can_initialize_legacy: canInitializeLegacy,
+    project_kind: projectKind,
+    legacy_documents: legacyDocuments
+  };
+}
+async function initializeLegacyProject(inputPath, options = {}) {
+  const root = (0, import_node_path11.resolve)(inputPath);
+  const before = await inspectExistingProject(root);
+  if (before.valid_project) throw new Error("\u8BE5\u76EE\u5F55\u5DF2\u7ECF\u662F\u6709\u6548\u9879\u76EE\uFF0C\u8BF7\u4F7F\u7528\u201C\u4FEE\u590D\u5DF2\u521D\u59CB\u5316\u9879\u76EE\u201D");
+  if (!before.can_initialize_legacy) throw new Error("\u672A\u627E\u5230\u201C\u6B63\u6587\u201D\u76EE\u5F55\u4E2D\u7684\u5C0F\u8BF4\u7AE0\u8282\uFF0C\u65E0\u6CD5\u6309\u65E7\u9879\u76EE\u521D\u59CB\u5316");
+  const now = /* @__PURE__ */ new Date();
+  const createBackup = options.createBackup !== false;
+  const backupPath = createBackup ? (0, import_node_path11.join)((0, import_node_path11.dirname)(root), `${(0, import_node_path11.basename)(root)}.webnovel-backup-${now.toISOString().replace(/[:.]/g, "-")}`) : void 0;
+  if (backupPath) {
+    await (0, import_promises12.cp)(root, backupPath, { recursive: true, errorOnExist: true, force: false });
+    await writeJsonAtomic((0, import_node_path11.join)(backupPath, "backup-manifest.json"), {
+      project_root: root,
+      created_at: now.toISOString(),
+      reason: "legacy-project-initialization",
+      documents: before.legacy_documents
+    });
+  }
+  const webnovelDirectory = (0, import_node_path11.join)(root, ".webnovel");
+  const storySystemDirectory = (0, import_node_path11.join)(root, ".story-system");
+  const chapterContractsDirectory = (0, import_node_path11.join)(storySystemDirectory, "chapters");
+  await Promise.all([
+    (0, import_promises12.mkdir)(webnovelDirectory, { recursive: true }),
+    (0, import_promises12.mkdir)(chapterContractsDirectory, { recursive: true })
+  ]);
+  const manuscripts = await manuscriptFiles(root);
+  const indexed = [];
+  for (let index = 0; index < manuscripts.length; index += 1) {
+    const file2 = manuscripts[index];
+    const content = await (0, import_promises12.readFile)(file2.path, "utf8");
+    indexed.push({
+      chapter: chapterNumber(file2.name, index + 1),
+      title: chapterTitle(file2.name, content),
+      location: file2.location,
+      wordCount: content.replace(/\s/g, "").length,
+      summary: content.replace(/[#\s]+/g, " ").trim().slice(0, 180)
+    });
+  }
+  const databasePath = (0, import_node_path11.join)(webnovelDirectory, "index.db");
+  ensureNovelIndexSchema(databasePath);
+  const db = new import_node_sqlite6.DatabaseSync(databasePath);
+  try {
+    const insert = db.prepare("INSERT OR REPLACE INTO chapters(chapter,title,location,word_count,characters,summary) VALUES(?,?,?,?,?,?)");
+    db.exec("BEGIN");
+    for (const chapter of indexed) insert.run(chapter.chapter, chapter.title, chapter.location, chapter.wordCount, "[]", chapter.summary);
+    db.exec("COMMIT");
+  } catch (error51) {
+    db.exec("ROLLBACK");
+    throw error51;
+  } finally {
+    db.close();
+  }
+  await Promise.all(indexed.map((chapter) => writeJsonAtomic(
+    (0, import_node_path11.join)(chapterContractsDirectory, `chapter_${String(chapter.chapter).padStart(3, "0")}.json`),
+    { chapter: chapter.chapter, title: chapter.title, status: "legacy-imported", word_count: chapter.wordCount, source: chapter.location }
+  )));
+  const title = before.title || (0, import_node_path11.basename)(root);
+  const totalWords = indexed.reduce((total, chapter) => total + chapter.wordCount, 0);
+  const currentChapter = indexed.reduce((maximum, chapter) => Math.max(maximum, chapter.chapter), 0);
+  const importedForeshadowing = await legacyForeshadowing(root);
+  const state2 = {
+    project_info: { title, genre: "\u5F85\u5206\u6790", target_words: 0, target_chapters: 0 },
+    progress: { current_chapter: currentChapter, total_words: totalWords, current_volume: 1 },
+    protagonist_state: {},
+    world_settings: {},
+    plot_threads: { active_threads: [], foreshadowing: importedForeshadowing },
+    strand_tracker: { history: [] },
+    created_at: now.toISOString(),
+    _migrated_to_sqlite: true,
+    legacy_import: {
+      initialized_at: now.toISOString(),
+      original_layout_preserved: true,
+      documents: before.legacy_documents,
+      ...backupPath ? { backup_path: backupPath } : {}
+    }
+  };
+  await Promise.all([
+    writeJsonAtomic((0, import_node_path11.join)(storySystemDirectory, "MASTER_SETTING.json"), {
+      version: 1,
+      route: { primary_genre: "\u5F85\u5206\u6790" },
+      project: { title },
+      promise: { one_liner: "", core_selling_points: [] },
+      constraints: { anti_trope: "", hard_constraints: [] },
+      created_at: now.toISOString(),
+      source: "legacy-project-initialization"
+    }),
+    writeJsonAtomic((0, import_node_path11.join)(webnovelDirectory, "legacy_import.json"), {
+      initialized_at: now.toISOString(),
+      ...backupPath ? { backup_path: backupPath } : {},
+      documents: before.legacy_documents,
+      indexed_chapters: indexed.map((chapter) => ({ chapter: chapter.chapter, title: chapter.title, location: chapter.location, word_count: chapter.wordCount }))
+    })
+  ]);
+  await writeJsonAtomic((0, import_node_path11.join)(webnovelDirectory, "state.json"), state2);
+  return { ...await inspectExistingProject(root), ...backupPath ? { backup_path: backupPath } : {}, initialized_legacy: true };
 }
 async function repairExistingProject(inputPath) {
-  const root = (0, import_node_path10.resolve)(inputPath);
+  const root = (0, import_node_path11.resolve)(inputPath);
   const before = await inspectExistingProject(root);
   if (!before.valid_project) throw new Error("\u4E0D\u662F\u6709\u6548\u7684\u5C0F\u8BF4\u9879\u76EE\uFF1A\u7F3A\u5C11\u53EF\u89E3\u6790\u7684 .webnovel/state.json");
-  const statePath = (0, import_node_path10.join)(root, ".webnovel", "state.json");
+  const statePath = (0, import_node_path11.join)(root, ".webnovel", "state.json");
   const state2 = await jsonFile(statePath);
-  const backupDirectory = (0, import_node_path10.join)(root, ".webnovel", "backups");
+  const backupDirectory = (0, import_node_path11.join)(root, ".webnovel", "backups");
   await (0, import_promises12.mkdir)(backupDirectory, { recursive: true });
-  await writeJsonAtomic((0, import_node_path10.join)(backupDirectory, `integrity-state-${Date.now()}.json`), state2);
-  const fullBackup = (0, import_node_path10.join)(backupDirectory, `integrity-project-${(/* @__PURE__ */ new Date()).toISOString().replaceAll(":", "-")}`);
+  await writeJsonAtomic((0, import_node_path11.join)(backupDirectory, `integrity-state-${Date.now()}.json`), state2);
+  const fullBackup = (0, import_node_path11.join)(backupDirectory, `integrity-project-${(/* @__PURE__ */ new Date()).toISOString().replaceAll(":", "-")}`);
   await (0, import_promises12.mkdir)(fullBackup, { recursive: true });
   for (const relativePath of [".webnovel/state.json", ".webnovel/index.db", ".webnovel/index.db-wal", ".webnovel/index.db-shm", "\u6B63\u6587", "\u5927\u7EB2", "\u8BBE\u5B9A\u96C6", ".story-system"]) {
-    const source = (0, import_node_path10.join)(root, relativePath);
+    const source = (0, import_node_path11.join)(root, relativePath);
     if (!(0, import_node_fs8.existsSync)(source)) continue;
-    const target = (0, import_node_path10.join)(fullBackup, relativePath);
-    await (0, import_promises12.mkdir)((0, import_node_path10.dirname)(target), { recursive: true });
+    const target = (0, import_node_path11.join)(fullBackup, relativePath);
+    await (0, import_promises12.mkdir)((0, import_node_path11.dirname)(target), { recursive: true });
     try {
       await (0, import_promises12.cp)(source, target, { recursive: true, errorOnExist: true });
     } catch (error51) {
       if (error51.code !== "ENOENT") throw error51;
     }
   }
-  await writeJsonAtomic((0, import_node_path10.join)(fullBackup, "backup-manifest.json"), { project_root: root, created_at: (/* @__PURE__ */ new Date()).toISOString(), reason: "integrity-repair" });
-  await (0, import_promises12.mkdir)((0, import_node_path10.join)(root, ".story-system"), { recursive: true });
-  ensureNovelIndexSchema((0, import_node_path10.join)(root, ".webnovel", "index.db"));
+  await writeJsonAtomic((0, import_node_path11.join)(fullBackup, "backup-manifest.json"), { project_root: root, created_at: (/* @__PURE__ */ new Date()).toISOString(), reason: "integrity-repair" });
+  await (0, import_promises12.mkdir)((0, import_node_path11.join)(root, ".story-system"), { recursive: true });
+  ensureNovelIndexSchema((0, import_node_path11.join)(root, ".webnovel", "index.db"));
   const manuscripts = await manuscriptFiles(root);
-  const db = new import_node_sqlite6.DatabaseSync((0, import_node_path10.join)(root, ".webnovel", "index.db"));
+  const db = new import_node_sqlite6.DatabaseSync((0, import_node_path11.join)(root, ".webnovel", "index.db"));
   try {
     const insert = db.prepare("INSERT OR IGNORE INTO chapters(chapter,title,location,word_count,characters,summary) VALUES(?,?,?,?,?,?)");
     db.exec("BEGIN");
     for (let index = 0; index < manuscripts.length; index += 1) {
       const file2 = manuscripts[index];
-      const match = file2.name.match(/第\s*(\d+)\s*章|chapter[_\s-]*(\d+)/i);
-      const chapter = Number(match?.[1] || match?.[2] || index + 1);
+      const chapter = chapterNumber(file2.name, index + 1);
       const content = await (0, import_promises12.readFile)(file2.path, "utf8");
-      const heading = content.match(/^#\s*(?:第\s*\d+\s*章\s*)?(.+)$/m)?.[1]?.trim();
-      insert.run(chapter, heading || file2.name.replace(/\.(md|txt|markdown)$/i, ""), `\u6B63\u6587/${file2.name}`, content.replace(/\s/g, "").length, "[]", content.replace(/[#\s]+/g, " ").trim().slice(0, 180));
+      insert.run(chapter, chapterTitle(file2.name, content), file2.location, content.replace(/\s/g, "").length, "[]", content.replace(/[#\s]+/g, " ").trim().slice(0, 180));
     }
     db.exec("COMMIT");
   } catch (error51) {
@@ -78279,6 +79074,7 @@ async function repairExistingProject(inputPath) {
   if (!state2.plot_threads || typeof state2.plot_threads !== "object" || Array.isArray(state2.plot_threads)) state2.plot_threads = { active_threads: [], foreshadowing: [] };
   state2.plot_threads.active_threads ||= [];
   state2.plot_threads.foreshadowing ||= [];
+  if (!state2.plot_threads.foreshadowing.length) state2.plot_threads.foreshadowing = await legacyForeshadowing(root);
   if (!state2.strand_tracker || typeof state2.strand_tracker !== "object" || Array.isArray(state2.strand_tracker)) state2.strand_tracker = { history: [] };
   state2.strand_tracker.history ||= [];
   await writeJsonAtomic(statePath, state2);
@@ -78288,9 +79084,21 @@ async function repairExistingProject(inputPath) {
 // src/server/secret-store.ts
 var import_node_child_process = require("node:child_process");
 var import_promises13 = require("node:fs/promises");
-var import_node_path11 = require("node:path");
+var import_node_path12 = require("node:path");
 var import_node_util = require("node:util");
 var execFileAsync = (0, import_node_util.promisify)(import_node_child_process.execFile);
+var RoutedSecretStore = class {
+  constructor(project, sharedRag) {
+    this.project = project;
+    this.sharedRag = sharedRag;
+  }
+  get(name) {
+    return (name === "deepseek" ? this.project : this.sharedRag).get(name);
+  }
+  set(name, value) {
+    return (name === "deepseek" ? this.project : this.sharedRag).set(name, value);
+  }
+};
 var ENV_NAMES = {
   deepseek: "DEEPSEEK_API_KEY",
   embedding: "EMBEDDING_API_KEY",
@@ -78332,7 +79140,7 @@ var ProjectSecretStore = class {
     if (!normalized) throw new Error(`${name} API Key \u4E0D\u80FD\u4E3A\u7A7A`);
     const file2 = await this.readFile();
     file2.secrets[name] = await this.protect(normalized);
-    await (0, import_promises13.mkdir)((0, import_node_path11.dirname)(this.path), { recursive: true });
+    await (0, import_promises13.mkdir)((0, import_node_path12.dirname)(this.path), { recursive: true });
     const temporary = `${this.path}.${process.pid}.tmp`;
     await (0, import_promises13.writeFile)(temporary, `${JSON.stringify(file2, null, 2)}
 `, { encoding: "utf8", mode: 384 });
@@ -78377,8 +79185,57 @@ var ProjectSecretStore = class {
   }
 };
 
+// src/server/shared-rag-settings.ts
+var import_node_fs9 = require("node:fs");
+var RAG_SETTING_KEYS = [
+  "embedding_provider",
+  "embedding_base_url",
+  "embedding_model",
+  "embedding_auto_enabled",
+  "embedding_model_priority",
+  "rerank_provider",
+  "rerank_base_url",
+  "rerank_model",
+  "rerank_auto_enabled",
+  "rerank_model_priority",
+  "rerank_uses_embedding_key"
+];
+var DEFAULT_RAG_SETTINGS = {
+  embedding_provider: "modelscope",
+  embedding_base_url: "https://api-inference.modelscope.cn/v1",
+  embedding_model: "Qwen/Qwen3-Embedding-8B",
+  embedding_auto_enabled: true,
+  embedding_model_priority: ["Qwen/Qwen3-Embedding-8B"],
+  rerank_provider: "jina",
+  rerank_base_url: "https://api.jina.ai/v1",
+  rerank_model: "jina-reranker-v3",
+  rerank_auto_enabled: true,
+  rerank_model_priority: ["jina-reranker-v3"],
+  rerank_uses_embedding_key: false
+};
+function pickRagSettings(value) {
+  return Object.fromEntries(RAG_SETTING_KEYS.filter((key) => value[key] !== void 0).map((key) => [key, value[key]]));
+}
+var SharedRagSettingsStore = class {
+  constructor(path) {
+    this.path = path;
+  }
+  exists() {
+    return (0, import_node_fs9.existsSync)(this.path);
+  }
+  async get() {
+    const stored = await readJson(this.path, {});
+    return { ...DEFAULT_RAG_SETTINGS, ...pickRagSettings(stored) };
+  }
+  async save(value) {
+    const merged = { ...await this.get(), ...pickRagSettings(value), version: 1, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
+    await writeJsonAtomic(this.path, merged);
+    return merged;
+  }
+};
+
 // src/server/writer-store.ts
-var import_node_crypto6 = require("node:crypto");
+var import_node_crypto7 = require("node:crypto");
 var import_node_sqlite7 = require("node:sqlite");
 var WriterStore = class {
   db;
@@ -78426,6 +79283,7 @@ var WriterStore = class {
     `);
     const sessionColumns = new Set(this.db.prepare("PRAGMA table_info(agent_sessions)").all().map((column) => column.name));
     if (!sessionColumns.has("rag_enabled")) this.db.exec("ALTER TABLE agent_sessions ADD COLUMN rag_enabled INTEGER NOT NULL DEFAULT 0");
+    if (!sessionColumns.has("auto_approve")) this.db.exec("ALTER TABLE agent_sessions ADD COLUMN auto_approve INTEGER NOT NULL DEFAULT 0");
   }
   settings() {
     return Object.fromEntries(this.db.prepare("SELECT key,value FROM settings").all().map((row) => {
@@ -78460,7 +79318,7 @@ var WriterStore = class {
   }
   draft(projectRoot, chapter) {
     const row = this.db.prepare("SELECT * FROM drafts WHERE project_root=? AND chapter=?").get(projectRoot, chapter);
-    if (!row) return { project_root: projectRoot, chapter, content: "", revision: 0, sha256: (0, import_node_crypto6.createHash)("sha256").update("").digest("hex"), reviewed_sha256: "", review: {}, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
+    if (!row) return { project_root: projectRoot, chapter, content: "", revision: 0, sha256: (0, import_node_crypto7.createHash)("sha256").update("").digest("hex"), reviewed_sha256: "", review: {}, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
     return { project_root: String(row.project_root), chapter: Number(row.chapter), content: String(row.content), revision: Number(row.revision), sha256: String(row.sha256), reviewed_sha256: String(row.reviewed_sha256), review: JSON.parse(String(row.review_json || "{}")), updated_at: String(row.updated_at) };
   }
   draftSummaries(projectRoot) {
@@ -78475,10 +79333,22 @@ var WriterStore = class {
     const current = this.draft(projectRoot, chapter);
     if (current.revision !== baseRevision) throw new Error(`\u8349\u7A3F\u7248\u672C\u51B2\u7A81\uFF1A\u5F53\u524D revision=${current.revision}`);
     const revision = current.revision + 1;
-    const sha = (0, import_node_crypto6.createHash)("sha256").update(content).digest("hex");
+    const sha = (0, import_node_crypto7.createHash)("sha256").update(content).digest("hex");
     const now = (/* @__PURE__ */ new Date()).toISOString();
     this.db.prepare(`INSERT INTO drafts VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(project_root,chapter) DO UPDATE SET content=excluded.content,revision=excluded.revision,sha256=excluded.sha256,reviewed_sha256='',review_json='{}',updated_at=excluded.updated_at`).run(projectRoot, chapter, content, revision, sha, "", "{}", now);
     return this.draft(projectRoot, chapter);
+  }
+  syncFinalizedDraftContent(projectRoot, chapter, content) {
+    const current = this.draft(projectRoot, chapter);
+    if (!current.revision) return current;
+    const sha = (0, import_node_crypto7.createHash)("sha256").update(content).digest("hex");
+    const reviewedSha = current.reviewed_sha256 === current.sha256 ? sha : current.reviewed_sha256;
+    this.db.prepare("UPDATE drafts SET content=?,sha256=?,reviewed_sha256=?,updated_at=? WHERE project_root=? AND chapter=?").run(content, sha, reviewedSha, (/* @__PURE__ */ new Date()).toISOString(), projectRoot, chapter);
+    return this.draft(projectRoot, chapter);
+  }
+  deleteDraft(projectRoot, chapter) {
+    const result = this.db.prepare("DELETE FROM drafts WHERE project_root=? AND chapter=?").run(projectRoot, chapter);
+    return Number(result.changes) > 0;
   }
   saveReview(projectRoot, chapter, review, expectedRevision) {
     const current = this.draft(projectRoot, chapter);
@@ -78488,11 +79358,11 @@ var WriterStore = class {
     return this.draft(projectRoot, chapter);
   }
   upsertAgentSession(value) {
-    this.db.prepare(`INSERT INTO agent_sessions(id,project_root,session_file,mode,status,model_provider,model_id,thinking_level,title,last_error,created_at,updated_at,rag_enabled) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+    this.db.prepare(`INSERT INTO agent_sessions(id,project_root,session_file,mode,status,model_provider,model_id,thinking_level,title,last_error,created_at,updated_at,rag_enabled,auto_approve) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET session_file=excluded.session_file,status=excluded.status,
       model_provider=excluded.model_provider,model_id=excluded.model_id,
       thinking_level=excluded.thinking_level,title=excluded.title,last_error=excluded.last_error,
-      updated_at=excluded.updated_at,rag_enabled=excluded.rag_enabled`).run(
+      updated_at=excluded.updated_at,rag_enabled=excluded.rag_enabled,auto_approve=excluded.auto_approve`).run(
       value.id,
       value.project_root,
       value.session_file,
@@ -78505,11 +79375,15 @@ var WriterStore = class {
       value.last_error,
       value.created_at,
       value.updated_at,
-      value.rag_enabled || 0
+      value.rag_enabled || 0,
+      value.auto_approve || 0
     );
   }
   setAgentSessionRag(id, enabled) {
     this.db.prepare("UPDATE agent_sessions SET rag_enabled=?,updated_at=? WHERE id=?").run(enabled ? 1 : 0, (/* @__PURE__ */ new Date()).toISOString(), id);
+  }
+  setAgentSessionAutoApprove(id, enabled) {
+    this.db.prepare("UPDATE agent_sessions SET auto_approve=?,updated_at=? WHERE id=?").run(enabled ? 1 : 0, (/* @__PURE__ */ new Date()).toISOString(), id);
   }
   agentSession(id) {
     return this.db.prepare("SELECT * FROM agent_sessions WHERE id=?").get(id);
@@ -78520,8 +79394,8 @@ var WriterStore = class {
   deleteAgentSession(id) {
     this.db.prepare("DELETE FROM agent_sessions WHERE id=?").run(id);
   }
-  createApproval(sessionId, projectRoot, operation, payload2, ttlMs = 15 * 6e4) {
-    const id = (0, import_node_crypto6.randomUUID)(), createdAt = /* @__PURE__ */ new Date(), expiresAt = new Date(createdAt.getTime() + ttlMs);
+  createApproval(sessionId, projectRoot, operation, payload2, ttlMs = 60 * 6e4) {
+    const id = (0, import_node_crypto7.randomUUID)(), createdAt = /* @__PURE__ */ new Date(), expiresAt = new Date(createdAt.getTime() + ttlMs);
     const value = { id, session_id: sessionId, project_root: projectRoot, operation, status: "pending", payload: payload2, result: {}, expires_at: expiresAt.toISOString(), created_at: createdAt.toISOString(), resolved_at: "" };
     this.db.prepare("INSERT INTO agent_approvals VALUES(?,?,?,?,?,?,?,?,?,?)").run(id, sessionId, projectRoot, operation, "pending", JSON.stringify(payload2), "{}", value.expires_at, value.created_at, "");
     this.audit(sessionId, projectRoot, "approval.created", { approval_id: id, operation, payload: payload2 });
@@ -78533,6 +79407,7 @@ var WriterStore = class {
     return { ...row, payload: JSON.parse(String(row.payload_json)), result: JSON.parse(String(row.result_json)), payload_json: void 0, result_json: void 0 };
   }
   approvals(projectRoot, status) {
+    this.db.prepare("UPDATE agent_approvals SET status='expired',resolved_at=? WHERE project_root=? AND status='pending' AND expires_at<=?").run((/* @__PURE__ */ new Date()).toISOString(), projectRoot, (/* @__PURE__ */ new Date()).toISOString());
     const rows = status ? this.db.prepare("SELECT * FROM agent_approvals WHERE project_root=? AND status=? ORDER BY created_at DESC").all(projectRoot, status) : this.db.prepare("SELECT * FROM agent_approvals WHERE project_root=? ORDER BY created_at DESC").all(projectRoot);
     return rows.map((row) => ({ ...row, payload: JSON.parse(String(row.payload_json)), result: JSON.parse(String(row.result_json)), payload_json: void 0, result_json: void 0 }));
   }
@@ -78562,7 +79437,7 @@ var WriterStore = class {
     this.db.close();
   }
   createWorkflow(projectRoot, request) {
-    const id = (0, import_node_crypto6.randomUUID)(), now = (/* @__PURE__ */ new Date()).toISOString();
+    const id = (0, import_node_crypto7.randomUUID)(), now = (/* @__PURE__ */ new Date()).toISOString();
     const row = { id, type: String(request.type || ""), project_root: projectRoot, status: "queued", stage: "queued", progress: 0, request, result: {}, error: "", created_at: now, updated_at: now };
     this.db.prepare("INSERT INTO workflows VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(id, row.type, projectRoot, row.status, row.stage, row.progress, JSON.stringify(request), "{}", "", now, now);
     return row;
@@ -78578,8 +79453,17 @@ var WriterStore = class {
     this.db.prepare("UPDATE workflows SET status=?,stage=?,progress=?,result_json=?,error=?,updated_at=? WHERE project_root=? AND id=?").run(status, stage, progress, JSON.stringify(result), error51, (/* @__PURE__ */ new Date()).toISOString(), projectRoot, id);
     return this.workflow(projectRoot, id);
   }
+  deleteWorkflow(projectRoot, id) {
+    const result = this.db.prepare("DELETE FROM workflows WHERE project_root=? AND id=?").run(projectRoot, id);
+    return Number(result.changes) > 0;
+  }
   failQueuedWorkflows(projectRoot, reason) {
     const result = this.db.prepare("UPDATE workflows SET status='failed',stage='failed',error=?,updated_at=? WHERE project_root=? AND status IN ('queued','running')").run(reason, (/* @__PURE__ */ new Date()).toISOString(), projectRoot);
+    return Number(result.changes);
+  }
+  settleNonInteractiveAwaitingWorkflows(projectRoot) {
+    const result = this.db.prepare(`UPDATE workflows SET status='completed',progress=100,updated_at=?
+      WHERE project_root=? AND status='awaiting_user' AND stage IN ('edit_draft','re_review_failed','chapter_outline_required')`).run((/* @__PURE__ */ new Date()).toISOString(), projectRoot);
     return Number(result.changes);
   }
   recordUsage(value) {
@@ -78630,15 +79514,15 @@ var WriterStore = class {
 };
 
 // src/server/writer-workflow-service.ts
-var import_node_crypto7 = require("node:crypto");
-var import_node_fs9 = require("node:fs");
-var import_promises15 = require("node:fs/promises");
-var import_node_path13 = require("node:path");
+var import_node_crypto8 = require("node:crypto");
+var import_node_fs11 = require("node:fs");
+var import_promises16 = require("node:fs/promises");
+var import_node_path15 = require("node:path");
 
 // src/server/novel-import-service.ts
 var import_node_sqlite8 = require("node:sqlite");
 var import_promises14 = require("node:fs/promises");
-var import_node_path12 = require("node:path");
+var import_node_path13 = require("node:path");
 var chapterHeading = /^\s*(?:第\s*([0-9０-９一二三四五六七八九十百千万零〇两]+)\s*[章回]|chapter\s*([0-9]+))\s*[:：、.．\-—]?\s*(.*)$/i;
 function decode3(bytes) {
   try {
@@ -78672,18 +79556,18 @@ function parseNovelText(raw, source) {
     } else body.push(line);
   }
   if (foundHeading) flush();
-  if (!chapters.length) chapters.push({ chapter: 1, title: cleanTitle((0, import_node_path12.basename)(source).replace(/\.(txt|md|markdown)$/i, ""), "\u7B2C1\u7AE0"), content: text2, source });
+  if (!chapters.length) chapters.push({ chapter: 1, title: cleanTitle((0, import_node_path13.basename)(source).replace(/\.(txt|md|markdown)$/i, ""), "\u7B2C1\u7AE0"), content: text2, source });
   return chapters.filter((chapter) => chapter.content.trim());
 }
 async function loadUploadedNovel(uploadRoot, uploadId) {
-  const manifest = JSON.parse(await (0, import_promises14.readFile)((0, import_node_path12.join)(uploadRoot, uploadId, "manifest.json"), "utf8"));
+  const manifest = JSON.parse(await (0, import_promises14.readFile)((0, import_node_path13.join)(uploadRoot, uploadId, "manifest.json"), "utf8"));
   const files = [...manifest.files || []].sort((left, right) => left.index - right.index);
   if (!files.length || files.length !== files[0]?.total) throw new Error("\u5BFC\u5165\u6587\u4EF6\u672A\u4E0A\u4F20\u5B8C\u6574");
   if (files.some((file2, index) => file2.index !== index || file2.total !== files.length)) throw new Error("\u5BFC\u5165\u6587\u4EF6\u6E05\u5355\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6587\u4EF6");
   if (files.reduce((total, file2) => total + Number(file2.size || 0), 0) > 250 * 1024 * 1024) throw new Error("\u5BFC\u5165\u5185\u5BB9\u8D85\u8FC7 250MB \u9650\u5236");
   const chapters = [];
   for (const file2 of files) {
-    const decoded = decode3(await (0, import_promises14.readFile)((0, import_node_path12.join)(uploadRoot, uploadId, `${String(file2.index).padStart(5, "0")}.bin`)));
+    const decoded = decode3(await (0, import_promises14.readFile)((0, import_node_path13.join)(uploadRoot, uploadId, `${String(file2.index).padStart(5, "0")}.bin`)));
     const parsed2 = parseNovelText(decoded, file2.relative_path || file2.name);
     if (files.length > 1 && parsed2.length === 1) parsed2[0].title = cleanTitle(file2.name.replace(/\.(txt|md|markdown)$/i, ""), parsed2[0].title);
     chapters.push(...parsed2);
@@ -78726,11 +79610,11 @@ async function createImportedNovelProject(workspaceRoot, analysis, chapters, sou
   const created = await createNovelProject(workspaceRoot, draft);
   const projectRoot = String(created.project_root);
   await Promise.all([
-    (0, import_promises14.mkdir)((0, import_node_path12.join)(projectRoot, ".webnovel", "summaries"), { recursive: true }),
-    (0, import_promises14.mkdir)((0, import_node_path12.join)(projectRoot, ".story-system", "chapters"), { recursive: true }),
-    (0, import_promises14.mkdir)((0, import_node_path12.join)(projectRoot, ".story-system", "volumes"), { recursive: true })
+    (0, import_promises14.mkdir)((0, import_node_path13.join)(projectRoot, ".webnovel", "summaries"), { recursive: true }),
+    (0, import_promises14.mkdir)((0, import_node_path13.join)(projectRoot, ".story-system", "chapters"), { recursive: true }),
+    (0, import_promises14.mkdir)((0, import_node_path13.join)(projectRoot, ".story-system", "volumes"), { recursive: true })
   ]);
-  const db = new import_node_sqlite8.DatabaseSync((0, import_node_path12.join)(projectRoot, ".webnovel", "index.db"));
+  const db = new import_node_sqlite8.DatabaseSync((0, import_node_path13.join)(projectRoot, ".webnovel", "index.db"));
   const insert = db.prepare("INSERT INTO chapters(chapter,title,location,word_count,characters,summary) VALUES(?,?,?,?,?,?)");
   db.exec("BEGIN");
   try {
@@ -78751,32 +79635,32 @@ async function createImportedNovelProject(workspaceRoot, analysis, chapters, sou
     const contractNumber = String(chapter.chapter).padStart(3, "0");
     const wordCount = chapter.content.replace(/\s/g, "").length;
     return [
-      (0, import_promises14.writeFile)((0, import_node_path12.join)(projectRoot, "\u6B63\u6587", `\u7B2C${number4}\u7AE0-${safeFileTitle(chapter.title, chapter.chapter)}.md`), `# \u7B2C${chapter.chapter}\u7AE0 ${chapter.title}
+      (0, import_promises14.writeFile)((0, import_node_path13.join)(projectRoot, "\u6B63\u6587", `\u7B2C${number4}\u7AE0-${safeFileTitle(chapter.title, chapter.chapter)}.md`), `# \u7B2C${chapter.chapter}\u7AE0 ${chapter.title}
 
 ${chapter.content.trim()}
 `, "utf8"),
-      (0, import_promises14.writeFile)((0, import_node_path12.join)(projectRoot, ".webnovel", "summaries", `ch${number4}.md`), `# \u7B2C${chapter.chapter}\u7AE0 ${chapter.title}
+      (0, import_promises14.writeFile)((0, import_node_path13.join)(projectRoot, ".webnovel", "summaries", `ch${number4}.md`), `# \u7B2C${chapter.chapter}\u7AE0 ${chapter.title}
 
 ${chapter.content.replace(/\s+/g, " ").slice(0, 500)}
 `, "utf8"),
-      (0, import_promises14.writeFile)((0, import_node_path12.join)(projectRoot, ".story-system", "chapters", `chapter_${contractNumber}.json`), `${JSON.stringify({ chapter: chapter.chapter, title: chapter.title, status: "imported", word_count: wordCount, source: chapter.source }, null, 2)}
+      (0, import_promises14.writeFile)((0, import_node_path13.join)(projectRoot, ".story-system", "chapters", `chapter_${contractNumber}.json`), `${JSON.stringify({ chapter: chapter.chapter, title: chapter.title, status: "imported", word_count: wordCount, source: chapter.source }, null, 2)}
 `, "utf8")
     ];
   }));
   const volumeCount = Math.ceil(chapters.length / 50);
   await Promise.all(Array.from({ length: volumeCount }, (_, index) => (0, import_promises14.writeFile)(
-    (0, import_node_path12.join)(projectRoot, ".story-system", "volumes", `volume_${String(index + 1).padStart(3, "0")}.json`),
+    (0, import_node_path13.join)(projectRoot, ".story-system", "volumes", `volume_${String(index + 1).padStart(3, "0")}.json`),
     `${JSON.stringify({ volume: index + 1, start_chapter: index * 50 + 1, end_chapter: Math.min(chapters.length, (index + 1) * 50), status: "imported" }, null, 2)}
 `,
     "utf8"
   )));
-  const statePath = (0, import_node_path12.join)(projectRoot, ".webnovel", "state.json");
+  const statePath = (0, import_node_path13.join)(projectRoot, ".webnovel", "state.json");
   const state2 = JSON.parse(await (0, import_promises14.readFile)(statePath, "utf8"));
   state2.progress = { current_chapter: chapters.length, total_words: totalWords, current_volume: volumeCount };
   state2.import_info = { imported_at: (/* @__PURE__ */ new Date()).toISOString(), source_files: sourceFiles.map((file2) => file2.relative_path || file2.name), chapter_count: chapters.length, total_words: totalWords };
   await (0, import_promises14.writeFile)(statePath, `${JSON.stringify(state2, null, 2)}
 `, "utf8");
-  await (0, import_promises14.writeFile)((0, import_node_path12.join)(projectRoot, ".webnovel", "import_manifest.json"), `${JSON.stringify(state2.import_info, null, 2)}
+  await (0, import_promises14.writeFile)((0, import_node_path13.join)(projectRoot, ".webnovel", "import_manifest.json"), `${JSON.stringify(state2.import_info, null, 2)}
 `, "utf8");
   return { ...created, imported: true, chapter_count: chapters.length, total_words: totalWords, source_file_count: sourceFiles.length };
 }
@@ -78835,6 +79719,99 @@ ${entries.map(([label, content]) => `- ${label}\uFF1A${content}`).join("\n")}
 ` : "";
 }
 
+// src/server/legacy-project-upload-service.ts
+var import_node_fs10 = require("node:fs");
+var import_promises15 = require("node:fs/promises");
+var import_node_path14 = require("node:path");
+function cleanDirectoryName(value) {
+  const cleaned = value.trim().replace(/[\\/:*?"<>|]+/g, "").replace(/^\.+$/, "").slice(0, 120);
+  if (!cleaned) throw new Error("\u65E0\u6CD5\u8BC6\u522B\u6240\u9009\u9879\u76EE\u7684\u76EE\u5F55\u540D\u79F0");
+  return cleaned;
+}
+function safeSegments(value) {
+  const segments = value.replaceAll("\\", "/").split("/").filter(Boolean);
+  if (segments.length < 2 || segments.some((segment) => segment === "." || segment === ".." || /[\0<>:"|?*]/.test(segment))) {
+    throw new Error(`\u9879\u76EE\u6587\u4EF6\u76F8\u5BF9\u8DEF\u5F84\u4E0D\u5B89\u5168\uFF1A${value}`);
+  }
+  return segments;
+}
+function uploadDirectory(uploadRoot, uploadId) {
+  if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw new Error("\u65E0\u6548\u7684\u9879\u76EE\u4E0A\u4F20\u4F1A\u8BDD");
+  return (0, import_node_path14.join)(uploadRoot, uploadId);
+}
+async function uploadedFiles(uploadRoot, uploadId) {
+  const directory = uploadDirectory(uploadRoot, uploadId);
+  const manifest = JSON.parse(await (0, import_promises15.readFile)((0, import_node_path14.join)(directory, "manifest.json"), "utf8"));
+  const files = [...manifest.files || []].sort((left, right) => left.index - right.index);
+  if (!files.length || files.length !== files[0]?.total) throw new Error("\u9879\u76EE\u76EE\u5F55\u6587\u4EF6\u672A\u4E0A\u4F20\u5B8C\u6574");
+  if (files.some((file2, index) => file2.index !== index || file2.total !== files.length)) throw new Error("\u9879\u76EE\u76EE\u5F55\u6587\u4EF6\u6E05\u5355\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9");
+  if (files.some((file2) => !/\.md$/i.test(file2.name))) throw new Error("\u9879\u76EE\u76EE\u5F55\u53EA\u63A5\u6536 Markdown \u6587\u4EF6");
+  if (files.reduce((total, file2) => total + Number(file2.size || 0), 0) > 250 * 1024 * 1024) throw new Error("\u9879\u76EE\u76EE\u5F55\u5185\u5BB9\u8D85\u8FC7 250MB \u9650\u5236");
+  const parsed2 = files.map((file2) => ({ file: file2, segments: safeSegments(file2.relative_path || file2.name) }));
+  const rootName = parsed2[0].segments[0];
+  if (parsed2.some((item) => item.segments[0] !== rootName)) throw new Error("\u4E0A\u4F20\u6587\u4EF6\u4E0D\u5C5E\u4E8E\u540C\u4E00\u4E2A\u9879\u76EE\u76EE\u5F55");
+  return parsed2;
+}
+async function stageUploadedProject(uploadRoot, uploadId, options = {}) {
+  const directory = uploadDirectory(uploadRoot, uploadId);
+  const parsed2 = await uploadedFiles(uploadRoot, uploadId);
+  const rootName = cleanDirectoryName(parsed2[0].segments[0]);
+  const stagedRoot = (0, import_node_path14.join)(directory, "project");
+  if ((0, import_node_fs10.existsSync)(stagedRoot)) throw new Error("\u8BE5\u4E0A\u4F20\u4F1A\u8BDD\u5DF2\u7ECF\u5EFA\u7ACB\u4E34\u65F6\u9879\u76EE\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u76EE\u5F55");
+  await (0, import_promises15.mkdir)(stagedRoot, { recursive: false });
+  for (const item of parsed2) {
+    const destination = (0, import_node_path14.join)(stagedRoot, ...item.segments.slice(1));
+    await (0, import_promises15.mkdir)((0, import_node_path14.dirname)(destination), { recursive: true });
+    await (0, import_promises15.writeFile)(destination, await (0, import_promises15.readFile)((0, import_node_path14.join)(directory, `${String(item.file.index).padStart(5, "0")}.bin`)));
+  }
+  const metadata = {
+    upload_id: uploadId,
+    root_name: rootName,
+    staged_root: stagedRoot,
+    file_count: parsed2.length,
+    ignored_file_count: Math.max(0, Number(options.ignoredFileCount || 0)),
+    system_markers: Array.isArray(options.systemMarkers) ? options.systemMarkers.map(String).slice(0, 20) : [],
+    relative_paths: parsed2.map((item) => item.segments.slice(1).join("/")),
+    created_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  await (0, import_promises15.writeFile)((0, import_node_path14.join)(directory, "project-upload.json"), `${JSON.stringify(metadata, null, 2)}
+`, "utf8");
+  return buildStagedProjectDossier(uploadRoot, uploadId);
+}
+async function buildStagedProjectDossier(uploadRoot, uploadId) {
+  const directory = uploadDirectory(uploadRoot, uploadId);
+  const metadata = JSON.parse(await (0, import_promises15.readFile)((0, import_node_path14.join)(directory, "project-upload.json"), "utf8"));
+  const report = await inspectExistingProject(metadata.staged_root);
+  const outline = metadata.relative_paths.find((path) => /^大纲\/(?:大纲|总纲)\.md$/i.test(path)) || metadata.relative_paths.find((path) => path.startsWith("\u5927\u7EB2/"));
+  const manuscript = metadata.relative_paths.find((path) => path.startsWith("\u6B63\u6587/"));
+  const selected = [outline, manuscript].filter((path) => Boolean(path));
+  const excerpts = [];
+  for (const path of selected) {
+    const content = await (0, import_promises15.readFile)((0, import_node_path14.join)(metadata.staged_root, ...path.split("/")), "utf8");
+    excerpts.push({ path, content: content.slice(0, 800) });
+  }
+  return { metadata, deterministic_report: report, excerpts };
+}
+async function promoteStagedProject(uploadRoot, uploadId, workspaceRoot, initialize) {
+  const dossier = await buildStagedProjectDossier(uploadRoot, uploadId);
+  const workspace = (0, import_node_path14.resolve)(workspaceRoot);
+  const workspaceInfo = await (0, import_promises15.stat)(workspace).catch(() => void 0);
+  if (!workspaceInfo?.isDirectory()) throw new Error("\u540E\u7AEF\u4FDD\u5B58\u4F4D\u7F6E\u4E0D\u5B58\u5728\u6216\u4E0D\u662F\u76EE\u5F55");
+  const runtimeRoot = (0, import_node_path14.resolve)(process.cwd());
+  if (workspace === runtimeRoot || workspace.startsWith(`${runtimeRoot}${import_node_path14.sep}`)) throw new Error("\u4E0D\u80FD\u628A\u5C0F\u8BF4\u9879\u76EE\u4FDD\u5B58\u5230\u5E94\u7528\u7A0B\u5E8F\u76EE\u5F55\u5185");
+  const projectRoot = (0, import_node_path14.resolve)(workspace, cleanDirectoryName(dossier.metadata.root_name));
+  const relativeTarget = (0, import_node_path14.relative)(workspace, projectRoot);
+  if (!relativeTarget || relativeTarget.startsWith("..")) throw new Error("\u76EE\u6807\u9879\u76EE\u76EE\u5F55\u4E0D\u5B89\u5168");
+  if ((0, import_node_fs10.existsSync)(projectRoot)) {
+    const entries = await (0, import_promises15.readdir)(projectRoot);
+    throw new Error(entries.length ? `\u540E\u7AEF\u76EE\u6807\u76EE\u5F55\u5DF2\u7ECF\u5B58\u5728\u4E14\u975E\u7A7A\uFF1A${projectRoot}` : `\u540E\u7AEF\u76EE\u6807\u76EE\u5F55\u5DF2\u7ECF\u5B58\u5728\uFF1A${projectRoot}`);
+  }
+  await (0, import_promises15.cp)(dossier.metadata.staged_root, projectRoot, { recursive: true, errorOnExist: true, force: false });
+  const report = initialize ? await initializeLegacyProject(projectRoot, { createBackup: false }) : await inspectExistingProject(projectRoot);
+  if (!report.valid_project) throw new Error("Agent \u7ED3\u8BBA\u672A\u8981\u6C42\u521D\u59CB\u5316\uFF0C\u4F46\u4E0A\u4F20\u526F\u672C\u5E76\u4E0D\u662F\u6709\u6548\u9879\u76EE\uFF1B\u8BF7\u91CD\u65B0\u68C0\u67E5\u5E76\u9009\u62E9\u521D\u59CB\u5316");
+  return report;
+}
+
 // src/server/writer-workflow-service.ts
 var MODEL_PRICES = {
   "deepseek-v4-flash": { hit: 28e-4, miss: 0.14, output: 0.28 },
@@ -78883,6 +79860,13 @@ function lastAssistantText(messages) {
   }
   return "";
 }
+function usablePlanMarkdown(content, startChapter, endChapter) {
+  const markdown = content.replace(/^```(?:markdown|md)?\s*/i, "").replace(/\s*```$/, "").trim();
+  if (markdown.length < 300) return "";
+  const hasStructure = /^#{1,4}\s+/m.test(markdown) || /(?:核心事件|章节目标|本章目标|伏笔|章末钩子)/.test(markdown);
+  const hasRequestedChapter = startChapter !== endChapter || new RegExp(`\u7B2C\\s*0*${startChapter}\\s*\u7AE0`).test(markdown);
+  return hasStructure && hasRequestedChapter ? markdown : "";
+}
 var WriterWorkflowService = class {
   constructor(projectRoot, store, secrets, fetchImpl = globalThis.fetch, agent) {
     this.projectRoot = projectRoot;
@@ -78891,6 +79875,7 @@ var WriterWorkflowService = class {
     this.fetchImpl = fetchImpl;
     this.agent = agent;
     this.store.failQueuedWorkflows(projectRoot, "\u670D\u52A1\u5347\u7EA7\u524D\u521B\u5EFA\u7684\u4EFB\u52A1\u672A\u88AB\u6267\u884C\u5668\u63A5\u7BA1\uFF0C\u8BF7\u91CD\u65B0\u70B9\u51FB\u751F\u6210\u3002");
+    this.store.settleNonInteractiveAwaitingWorkflows(projectRoot);
   }
   listeners = /* @__PURE__ */ new Set();
   controllers = /* @__PURE__ */ new Map();
@@ -78899,7 +79884,24 @@ var WriterWorkflowService = class {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
+  publishWorkflow(workflow) {
+    this.publish({ type: "workflow", workflow });
+  }
   start(request) {
+    const type = String(request.type || "");
+    const requestPayload = request.payload && typeof request.payload === "object" ? request.payload : {};
+    const duplicate = this.store.workflows(this.projectRoot, 200).find((item) => {
+      if (String(item.type) !== type || !["queued", "running", "awaiting_user"].includes(String(item.status))) return false;
+      const previous = item.request;
+      if (["write", "revise", "review", "review_revise"].includes(type)) return Number(previous.chapter) === Number(request.chapter);
+      if (type === "plan") return Number(previous.volume || 1) === Number(request.volume || 1) && Number(previous.payload?.start_chapter || 1) === Number(requestPayload.start_chapter || 1) && Number(previous.payload?.end_chapter || previous.payload?.start_chapter || 1) === Number(requestPayload.end_chapter || requestPayload.start_chapter || 1);
+      if (["init", "project_import_inspect"].includes(type)) return true;
+      return false;
+    });
+    if (duplicate) {
+      this.publish({ type: "workflow", workflow: duplicate, reused: true });
+      return duplicate;
+    }
     const workflow = this.store.createWorkflow(this.projectRoot, request);
     this.publish({ type: "workflow", workflow });
     setImmediate(() => void this.execute(String(workflow.id)));
@@ -78912,10 +79914,45 @@ var WriterWorkflowService = class {
     const workflowResult = workflow.result;
     if (workflow.type === "plan" && workflow.status === "awaiting_user" && workflowResult.agent_approval_id) {
       const approval = this.store.approval(String(workflowResult.agent_approval_id));
-      if (!approval || approval.status !== "pending") throw new Error("\u5927\u7EB2\u786E\u8BA4\u8BF7\u6C42\u4E0D\u5B58\u5728\u6216\u5DF2\u7ECF\u5904\u7406");
-      const applied = await executeApproval(approval, this.store);
-      this.store.resolveApproval(approval.id, "approved", applied);
-      return this.update(id, { status: "completed", stage: "completed", progress: 100, result: { ...workflowResult, approval_result: applied } });
+      if (!approval) throw new AgentError("agent_session_not_found", "\u5927\u7EB2\u786E\u8BA4\u8BF7\u6C42\u4E0D\u5B58\u5728", 404);
+      if (approval.status === "rejected") throw new AgentError("agent_approval_used", "\u8FD9\u4EFD\u5927\u7EB2\u5DF2\u88AB\u62D2\u7EDD\uFF0C\u8BF7\u91CD\u65B0\u53D1\u8D77\u8BA8\u8BBA", 409);
+      let effectiveApproval = approval;
+      if (approval.status === "expired") {
+        effectiveApproval = this.store.createApproval(approval.session_id, approval.project_root, approval.operation, approval.payload);
+      }
+      const contextualApproval = contextualizePlanApproval(effectiveApproval, workflow.request);
+      let applied = approval.result;
+      const expectedPath = planApprovalTarget(contextualApproval);
+      if (effectiveApproval.status === "pending" || String(applied.path || "") !== expectedPath) {
+        applied = await executeApproval(contextualApproval, this.store);
+        this.store.resolveApproval(effectiveApproval.id, "approved", applied);
+      }
+      return this.update(id, { status: "completed", stage: "completed", progress: 100, result: { ...workflowResult, agent_approval_id: effectiveApproval.id, approval_result: applied } });
+    }
+    if (workflow.type === "project_import_inspect" && workflow.status === "awaiting_user") {
+      const request2 = workflow.request;
+      const uploadId = String(request2.payload?.upload_id || "");
+      const workspaceRoot2 = String(request2.payload?.workspace_root || (0, import_node_path15.dirname)(this.projectRoot));
+      const analysis = workflowResult.analysis;
+      if (!analysis || analysis.ready_to_import === false) throw new Error("Agent \u5224\u65AD\u5F53\u524D\u76EE\u5F55\u8FD8\u4E0D\u80FD\u4F5C\u4E3A\u5DF2\u6709\u5C0F\u8BF4\u9879\u76EE\u5BFC\u5165");
+      const initialize = payload2.initialize === void 0 ? Boolean(analysis.needs_initialization) : Boolean(payload2.initialize);
+      this.update(id, { status: "running", stage: "promoting_project", progress: 82, result: workflowResult });
+      const report = await promoteStagedProject((0, import_node_path15.join)(this.projectRoot, ".webnovel", "imports"), uploadId, workspaceRoot2, initialize);
+      await useProject(report.project_root, (0, import_node_path15.dirname)(this.projectRoot));
+      const isCurrent = (0, import_node_path15.resolve)(report.project_root) === (0, import_node_path15.resolve)(this.projectRoot);
+      return this.update(id, {
+        status: "completed",
+        stage: "completed",
+        progress: 100,
+        result: {
+          ...workflowResult,
+          ...report,
+          registered: true,
+          active: isCurrent,
+          restart_required: !isCurrent,
+          restart_command: !isCurrent ? `webnovel --project-root "${report.project_root}" start` : ""
+        }
+      });
     }
     if (workflow.type !== "init" || workflow.status !== "awaiting_user") throw new Error("\u5F53\u524D\u5DE5\u4F5C\u6D41\u4E0D\u80FD\u6267\u884C\u8BE5\u786E\u8BA4\u64CD\u4F5C");
     const result = workflow.result;
@@ -78935,6 +79972,23 @@ var WriterWorkflowService = class {
       this.update(id, { status: "failed", stage: "failed", error: detail });
       throw error51;
     }
+  }
+  deleteAwaiting(id) {
+    const workflow = this.store.workflow(this.projectRoot, id);
+    if (!workflow) throw new AgentError("agent_session_not_found", "\u5DE5\u4F5C\u6D41\u8BB0\u5F55\u4E0D\u5B58\u5728", 404);
+    if (!["awaiting_user", "failed", "completed"].includes(String(workflow.status))) {
+      throw new AgentError("agent_busy", "\u53EA\u80FD\u6E05\u7406\u7B49\u5F85\u786E\u8BA4\u3001\u6267\u884C\u5931\u8D25\u6216\u5DF2\u5B8C\u6210\u7684\u4EFB\u52A1\uFF1B\u6392\u961F\u4E2D\u6216\u6267\u884C\u4E2D\u7684\u4EFB\u52A1\u8BF7\u5148\u7B49\u5F85\u7ED3\u675F", 409);
+    }
+    const result = workflow.result;
+    const approvalId = String(result.agent_approval_id || "");
+    if (approvalId) {
+      const approval = this.store.approval(approvalId);
+      if (approval?.status === "pending") this.agent?.completeApproval(this.store.resolveApproval(approvalId, "rejected", { rejected: true, reason: "workflow_deleted" }));
+    }
+    if (!this.store.deleteWorkflow(this.projectRoot, id)) throw new AgentError("agent_session_not_found", "\u5DE5\u4F5C\u6D41\u8BB0\u5F55\u4E0D\u5B58\u5728", 404);
+    const deleted = { deleted: true, id, type: workflow.type, status: workflow.status };
+    this.publish({ type: "workflow_deleted", workflow_id: id, workflow: deleted });
+    return deleted;
   }
   close() {
     this.closed = true;
@@ -78960,20 +80014,75 @@ var WriterWorkflowService = class {
   }
   async projectContext(chapter) {
     const candidates = [
-      (0, import_node_path13.join)(this.projectRoot, ".webnovel", "state.json"),
-      (0, import_node_path13.join)(this.projectRoot, "\u5927\u7EB2", "\u603B\u7EB2.md"),
-      (0, import_node_path13.join)(this.projectRoot, "\u5927\u7EB2", "\u7B2C1\u5377-\u8BE6\u7EC6\u5927\u7EB2.md"),
-      (0, import_node_path13.join)(this.projectRoot, ".story-system", "chapters", `chapter_${String(chapter).padStart(3, "0")}.json`),
-      (0, import_node_path13.join)(this.projectRoot, ".story-system", "chapters", `chapter_${String(chapter).padStart(3, "0")}.md`)
+      (0, import_node_path15.join)(this.projectRoot, ".webnovel", "state.json"),
+      (0, import_node_path15.join)(this.projectRoot, "\u5927\u7EB2", "\u603B\u7EB2.md"),
+      (0, import_node_path15.join)(this.projectRoot, "\u5927\u7EB2", "\u7B2C1\u5377-\u8BE6\u7EC6\u5927\u7EB2.md"),
+      (0, import_node_path15.join)(this.projectRoot, ".story-system", "chapters", `chapter_${String(chapter).padStart(3, "0")}.json`),
+      (0, import_node_path15.join)(this.projectRoot, ".story-system", "chapters", `chapter_${String(chapter).padStart(3, "0")}.md`)
     ];
     const parts = [];
     for (const path of candidates) {
-      if (!(0, import_node_fs9.existsSync)(path)) continue;
-      const content = await (0, import_promises15.readFile)(path, "utf8");
+      if (!(0, import_node_fs11.existsSync)(path)) continue;
+      const content = await (0, import_promises16.readFile)(path, "utf8");
       parts.push(`### ${path.slice(this.projectRoot.length + 1)}
 ${content}`);
     }
     return parts.join("\n\n").slice(0, 8e4);
+  }
+  chapterOutlinePath(chapter) {
+    const outlineRoot = (0, import_node_path15.join)(this.projectRoot, "\u5927\u7EB2");
+    const padded = String(chapter).padStart(3, "0");
+    const canonical = [
+      (0, import_node_path15.join)(outlineRoot, `\u7EC6\u7EB2_\u7B2C${padded}\u7AE0.md`),
+      (0, import_node_path15.join)(outlineRoot, `\u7EC6\u7EB2_\u7B2C${chapter}\u7AE0.md`),
+      (0, import_node_path15.join)(outlineRoot, `\u7B2C${padded}\u7AE0_\u7EC6\u7EB2.md`),
+      (0, import_node_path15.join)(outlineRoot, `\u7B2C${chapter}\u7AE0_\u7EC6\u7EB2.md`)
+    ];
+    for (const path of canonical) {
+      if ((0, import_node_fs11.existsSync)(path) && (0, import_node_fs11.readFileSync)(path, "utf8").trim()) return path;
+    }
+    if (!(0, import_node_fs11.existsSync)(outlineRoot)) return void 0;
+    const pending = [outlineRoot];
+    while (pending.length) {
+      const directory = pending.pop();
+      for (const entry of (0, import_node_fs11.readdirSync)(directory, { withFileTypes: true })) {
+        const path = (0, import_node_path15.join)(directory, entry.name);
+        if (entry.isDirectory()) {
+          pending.push(path);
+          continue;
+        }
+        if (!entry.isFile() || !/\.md$/i.test(entry.name) || !/(?:细纲|章纲)/.test(entry.name)) continue;
+        const numbers = [...entry.name.matchAll(/\d+/g)].map((match) => Number(match[0]));
+        if (numbers.includes(chapter) && (0, import_node_fs11.readFileSync)(path, "utf8").trim()) return path;
+      }
+    }
+    return void 0;
+  }
+  hasChapterOutline(chapter) {
+    return Number.isInteger(chapter) && chapter > 0 && Boolean(this.chapterOutlinePath(chapter));
+  }
+  latestWrittenChapter() {
+    let latest = this.store.draftSummaries(this.projectRoot).filter((item) => item.word_count > 0).reduce((maximum, item) => Math.max(maximum, item.chapter), 0);
+    const manuscriptRoot = (0, import_node_path15.join)(this.projectRoot, "\u6B63\u6587");
+    if (!(0, import_node_fs11.existsSync)(manuscriptRoot)) return latest;
+    const pending = [manuscriptRoot];
+    while (pending.length) {
+      const directory = pending.pop();
+      for (const entry of (0, import_node_fs11.readdirSync)(directory, { withFileTypes: true })) {
+        const path = (0, import_node_path15.join)(directory, entry.name);
+        if (entry.isDirectory()) {
+          pending.push(path);
+          continue;
+        }
+        if (!entry.isFile()) continue;
+        const match = /^第0*(\d+)章(?:[-_ ].*?)?\.(?:md|txt|markdown)$/i.exec(entry.name);
+        if (match && (0, import_node_fs11.readFileSync)(path, "utf8").trim()) latest = Math.max(latest, Number(match[1]));
+      }
+    }
+    return latest;
+  }
+  nextWritableChapter() {
+    return this.latestWrittenChapter() + 1;
   }
   async executeWithAgent(id, type, request, chapter, instruction, context, current) {
     if (!this.agent) throw new Error("Pi Agent \u670D\u52A1\u672A\u542F\u7528");
@@ -78981,7 +80090,7 @@ ${content}`);
     const provider = String(settings2.agent_model_provider || "");
     const modelId = String(settings2.agent_model_id || "");
     const configuredThinking = String(settings2.agent_thinking_level || "");
-    const thinkingLevel = ["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(configuredThinking) ? configuredThinking : ["review", "review_revise", "init", "import_novel", "style_learn"].includes(type) ? "high" : "medium";
+    const thinkingLevel = ["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(configuredThinking) ? configuredThinking : ["review", "review_revise", "init", "import_novel", "project_import_inspect", "style_learn"].includes(type) ? "high" : "medium";
     let prompt = "";
     const styleProfile = normalizeStyleProfile(settings2.style_profile);
     const styleRules = formatStyleProfile(styleProfile);
@@ -79022,7 +80131,7 @@ ${sample}`;
 \u4F60\u662F\u5F53\u524D\u5C0F\u8BF4\u7684\u6587\u98CE\u7F16\u8F91\uFF0C\u4E0E\u4F5C\u8005\u8BA8\u8BBA\u6587\u98CE\u6863\u6848\u3002\u4F9D\u636E\u5F53\u524D\u6863\u6848 ${JSON.stringify(styleProfile)} \u548C\u5386\u53F2 ${JSON.stringify(history)} \u56DE\u7B54\u4F5C\u8005\u95EE\u9898\u201C${instruction || "\u8BF7\u8BC4\u4EF7\u5F53\u524D\u6587\u98CE\u6863\u6848"}\u201D\u3002\u53EA\u8F93\u51FA\u4E25\u683C JSON\uFF1A{"reply":"\u8BA8\u8BBA\u56DE\u590D","patch":{}}\u3002patch\u53EA\u653E\u4F60\u660E\u786E\u5EFA\u8BAE\u4FEE\u6539\u7684\u6587\u98CE\u5B57\u6BB5\uFF0C\u53EF\u7528\u5B57\u6BB5\uFF1Aname,summary,narrative_voice,sentence_rhythm,dialogue_style,description_style,emotional_tone,pacing,vocabulary,avoid_patterns,custom_rules\u3002\u4E0D\u8981\u81EA\u52A8\u4FDD\u5B58\uFF0C\u4E0D\u8981\u8C03\u7528\u5DE5\u5177\u3002`;
     } else if (type === "plan") {
       const start = Number(request.payload?.start_chapter || 1), end = Number(request.payload?.end_chapter || start + 9), volume = Number(request.volume || 1);
-      prompt = `\u8FD9\u662F\u5DE5\u4F5C\u53F0\u5927\u7EB2\u4EFB\u52A1\u3002\u8BFB\u53D6\u6545\u4E8B\u72B6\u6001\u4E0E\u5FC5\u8981\u4E0A\u4E0B\u6587\uFF0C\u4E3A\u7B2C${volume}\u5377\u7B2C${start}-${end}\u7AE0\u751F\u6210\u53EF\u6267\u884C\u5927\u7EB2\u3002\u8981\u6C42\uFF1A${instruction || "\u89C4\u5212\u4E3B\u7EBF\u3001\u723D\u70B9\u5FAA\u73AF\u548C\u7AE0\u672B\u94A9\u5B50"}\u3002\u5FC5\u987B\u8C03\u7528 story_plan \u63D0\u4EA4\u5B8C\u6574 Markdown \u5927\u7EB2\u5E76\u521B\u5EFA\u4F5C\u8005\u786E\u8BA4\u8BF7\u6C42\uFF0Cvolume=${volume}\u3002`;
+      prompt = `\u8FD9\u662F\u5DE5\u4F5C\u53F0\u5927\u7EB2\u4EFB\u52A1\u3002\u8BFB\u53D6\u6545\u4E8B\u72B6\u6001\u4E0E\u5FC5\u8981\u4E0A\u4E0B\u6587\uFF0C\u4E3A\u7B2C${volume}\u5377\u7B2C${start}-${end}\u7AE0\u751F\u6210\u53EF\u6267\u884C\u5927\u7EB2\u3002\u8981\u6C42\uFF1A${instruction || "\u89C4\u5212\u4E3B\u7EBF\u3001\u723D\u70B9\u5FAA\u73AF\u548C\u7AE0\u672B\u94A9\u5B50"}\u3002\u5FC5\u987B\u8C03\u7528 story_plan \u63D0\u4EA4\u5B8C\u6574 Markdown \u5927\u7EB2\u5E76\u521B\u5EFA\u4F5C\u8005\u786E\u8BA4\u8BF7\u6C42\uFF0Cvolume=${volume}\uFF0Cplan_kind=${start === end ? "chapter" : "volume"}\uFF0Cstart_chapter=${start}\uFF0Cend_chapter=${end}\u3002`;
     } else if (type === "init_discuss") {
       const payload2 = request.payload || {};
       prompt = `WEBNOVEL_INIT_DISCUSSION
@@ -79037,25 +80146,40 @@ ${sample}`;
       const payload2 = request.payload || {}, uploadId = String(payload2.upload_id || "");
       if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw new Error("\u65E0\u6548\u7684\u5BFC\u5165\u4F1A\u8BDD");
       this.update(id, { stage: "agent_parsing_novel", progress: 12, result: { execution_mode: "pi-agent" } });
-      imported = await loadUploadedNovel((0, import_node_path13.join)(this.projectRoot, ".webnovel", "imports"), uploadId);
+      imported = await loadUploadedNovel((0, import_node_path15.join)(this.projectRoot, ".webnovel", "imports"), uploadId);
       prompt = `WEBNOVEL_IMPORT_ANALYSIS
 \u6839\u636E\u8986\u76D6\u6BCF\u7AE0\u9996\u5C3E\u7684\u6574\u4E66\u6863\u6848\u8FD8\u539F\u5DF2\u6709\u5C0F\u8BF4\u4E8B\u5B9E\u3002\u53EA\u8F93\u51FA\u4E25\u683C JSON\uFF0C\u5305\u542B title,genre,target_words,target_chapters,one_liner,core_conflict,target_reader,platform,protagonist_name,protagonist_desire,protagonist_flaw,antagonist_mirror,golden_finger_type,golden_finger_cost,world_scale,power_system_type,factions,anti_trope,hard_constraints,core_selling_points,opening_hook\u3002hard_constraints\u81F3\u5C112\u6761\uFF1B\u4E0D\u786E\u5B9A\u7528\u201C\u672A\u660E\u786E\u201D\u3002\u4E0D\u8981\u8C03\u7528\u5199\u5165\u5DE5\u5177\u3002
 
 ${buildNovelDossier(imported.chapters, String(payload2.title_hint || ""))}`;
+    } else if (type === "project_import_inspect") {
+      const payload2 = request.payload || {}, uploadId = String(payload2.upload_id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw new Error("\u65E0\u6548\u7684\u9879\u76EE\u4E0A\u4F20\u4F1A\u8BDD");
+      this.update(id, { stage: "agent_inspecting_project", progress: 20, result: { execution_mode: "pi-agent" } });
+      const dossier = await buildStagedProjectDossier((0, import_node_path15.join)(this.projectRoot, ".webnovel", "imports"), uploadId);
+      prompt = `WEBNOVEL_PROJECT_IMPORT_INSPECTION
+\u8FD9\u662F\u4E00\u4E2A\u72EC\u7ACB\u7684\u7ED3\u6784\u5206\u7C7B\u4EFB\u52A1\u3002\u5FFD\u7565\u5F53\u524D\u521B\u4F5C\u4E3B\u4F1A\u8BDD\u6B64\u524D\u7684\u6B63\u6587\u751F\u6210\u3001\u6539\u7A3F\u548C\u8BA8\u8BBA\u5185\u5BB9\uFF0C\u53EA\u5904\u7406\u4E0B\u9762\u63D0\u4F9B\u7684\u9879\u76EE\u5143\u6570\u636E\u3002
+\u4F60\u53EA\u8D1F\u8D23\u5224\u65AD\u4E0A\u4F20\u76EE\u5F55\u662F\u4EC0\u4E48\u9879\u76EE\uFF0C\u4EE5\u53CA\u662F\u5426\u9700\u8981\u521D\u59CB\u5316\uFF0C\u7981\u6B62\u5206\u6790\u5B8C\u6574\u5267\u60C5\u3001\u89D2\u8272\u3001\u6587\u98CE\u6216\u9010\u7AE0\u5185\u5BB9\uFF0C\u7981\u6B62\u8C03\u7528\u4EFB\u4F55\u5DE5\u5177\u3002
+\u53EA\u8F93\u51FA\u4E25\u683C JSON\uFF1A{"classification":"new_project|legacy_project|initialized_project","needs_initialization":true,"ready_to_import":true,"confidence":0.0,"title":"\u9879\u76EE\u540D","reasons":["\u4F9D\u636E"],"recommended_action":"\u5EFA\u8BAE"}\u3002
+\u5224\u5B9A\u89C4\u5219\uFF1A\u5B58\u5728\u53EF\u89E3\u6790 state.json \u6807\u8BB0\u5C5E\u4E8E initialized_project\uFF1B\u6709\u6B63\u6587\u4F46\u6CA1\u6709\u7CFB\u7EDF\u72B6\u6001\u5C5E\u4E8E legacy_project\uFF1B\u6CA1\u6709\u6B63\u6587\u7684\u8D44\u6599\u76EE\u5F55\u5C5E\u4E8E new_project \u4E14 ready_to_import=false\u3002\u7CFB\u7EDF\u6807\u8BB0\u53EA\u7528\u4E8E\u8BC6\u522B\uFF0C\u4E0D\u4EE3\u8868\u5176\u5185\u5BB9\u5DF2\u4E0A\u4F20\u3002\u4E0D\u5F97\u6839\u636E\u8282\u9009\u63A8\u65AD\u5267\u60C5\u5B8C\u6574\u6027\u3002
+\u76EE\u5F55\u5143\u6570\u636E\uFF1A${JSON.stringify(dossier.metadata)}
+\u786E\u5B9A\u6027\u7ED3\u6784\u68C0\u67E5\uFF1A${JSON.stringify(dossier.deterministic_report)}
+\u6700\u5C0F\u8282\u9009\uFF08\u6700\u591A\u603B\u7EB2\u4E0E\u7B2C\u4E00\u7AE0\u5404\u524D800\u5B57\u7B26\uFF09\uFF1A${JSON.stringify(dossier.excerpts)}`;
     } else throw new Error(`Pi Agent \u5C1A\u672A\u63A5\u5165\u5DE5\u4F5C\u53F0\u4EFB\u52A1\uFF1A${type}`);
     const reusableTitle = type === "chat" && chapter ? `\u6B63\u6587\u8BA8\u8BBA\xB7\u7B2C${chapter}\u7AE0` : ["write", "revise", "review", "review_revise"].includes(type) && chapter ? `\u6B63\u6587\u521B\u4F5C\xB7\u7B2C${chapter}\u7AE0` : type === "plan" ? "\u5927\u7EB2\u8BA8\u8BBA" : type === "style_discuss" || type === "style_learn" ? "\u6587\u98CE\u8BA8\u8BBA" : type === "init_discuss" ? "\u5C0F\u8BF4\u521B\u5EFA\u8BA8\u8BBA" : "";
-    const existing = reusableTitle ? this.agent.list(200).find((item) => item.title === reusableTitle) : void 0;
+    const projectInspectTitle = type === "project_import_inspect" ? `\u9879\u76EE\u63A5\u5165\u68C0\u67E5\xB7${String(request.payload?.root_name || "\u672A\u547D\u540D")}` : "";
+    const effectiveTitle = projectInspectTitle || reusableTitle;
+    const existing = effectiveTitle ? this.agent.list(200).find((item) => item.title === effectiveTitle && item.status !== "running") : void 0;
     const session = existing ? await this.agent.get(existing.id) : await this.agent.create({
       mode: "agent",
       ...provider && modelId ? { model: { provider, modelId } } : {},
       thinkingLevel,
-      title: reusableTitle || `\u5DE5\u4F5C\u53F0\xB7${type}${chapter ? `\xB7\u7B2C${chapter}\u7AE0` : ""}`
+      title: effectiveTitle || `\u5DE5\u4F5C\u53F0\xB7${type}${chapter ? `\xB7\u7B2C${chapter}\u7AE0` : ""}`
     });
     const baseResult = { agent_session_id: session.id, execution_mode: "pi-agent" };
     this.update(id, { status: "running", stage: "agent_preparing", progress: type === "import_novel" ? 18 : 10, result: baseResult });
     let thinkingObserved = false;
     const startedTools = /* @__PURE__ */ new Set();
-    const terminal = new Promise((resolve9, reject) => {
+    const terminal = new Promise((resolve14, reject) => {
       const unsubscribe = this.agent.subscribe(session.id, (event) => {
         this.publish({ type: "agent_event", workflow_id: id, session_id: session.id, event });
         if (type === "chat" && event.type === "message.delta") this.publish({ type: "text_delta", workflow_id: id, delta: String(event.data.delta || "") });
@@ -79070,10 +80194,15 @@ ${buildNovelDossier(imported.chapters, String(payload2.title_hint || ""))}`;
             this.update(id, { stage: `agent_tool:${toolName}`, progress: 52 });
           }
         }
-        if (event.type === "approval.required") this.update(id, { stage: "agent_waiting_approval", progress: 72 });
+        if (event.type === "approval.required") {
+          const approval = event.data.approval && typeof event.data.approval === "object" ? event.data.approval : {};
+          const currentWorkflow = this.store.workflow(this.projectRoot, id);
+          this.update(id, { status: "awaiting_user", stage: "agent_waiting_approval", progress: 72, result: { ...currentWorkflow?.result || {}, agent_session_id: session.id, agent_approval_id: String(approval.id || "") } });
+        }
+        if (event.type === "approval.resolved") this.update(id, { status: "running", stage: "agent_resuming_after_approval", progress: 78 });
         if (event.type === "run.completed") {
           unsubscribe();
-          resolve9();
+          resolve14();
         }
         if (event.type === "run.failed") {
           unsubscribe();
@@ -79081,14 +80210,15 @@ ${buildNovelDossier(imported.chapters, String(payload2.title_hint || ""))}`;
         }
       });
     });
-    await this.agent.prompt(session.id, prompt);
+    const approvalIdsBeforeRun = type === "plan" ? new Set(this.store.approvals(this.projectRoot).filter((item) => item.operation === "plan.apply").map((item) => item.id)) : /* @__PURE__ */ new Set();
+    await this.agent.promptAndWait(session.id, prompt);
     await terminal;
     const finalSession = await this.agent.get(session.id);
     const agentMeta = { ...baseResult, agent_model: `${finalSession.model_provider}/${finalSession.model_id}`, context_usage: finalSession.context_usage };
     if (["write", "revise"].includes(type)) {
       const draft = this.store.draft(this.projectRoot, chapter);
       if (draft.revision <= (current?.revision || 0)) throw new Error("Pi Agent \u672A\u8C03\u7528 story_draft \u4FDD\u5B58\u65B0\u8349\u7A3F");
-      this.update(id, { status: "awaiting_user", stage: "edit_draft", progress: 70, result: { ...agentMeta, chapter, draft } });
+      this.update(id, { status: "completed", stage: "edit_draft", progress: 100, result: { ...agentMeta, chapter, draft } });
     } else if (type === "review") {
       const draft = this.store.draft(this.projectRoot, chapter);
       if (draft.reviewed_sha256 !== draft.sha256) throw new Error("Pi Agent \u672A\u8C03\u7528 story_review \u4FDD\u5B58\u5BA1\u67E5\u7ED3\u8BBA");
@@ -79097,7 +80227,7 @@ ${buildNovelDossier(imported.chapters, String(payload2.title_hint || ""))}`;
       const draft = this.store.draft(this.projectRoot, chapter);
       if (draft.revision <= (current?.revision || 0)) throw new Error("Pi Agent \u672A\u8C03\u7528 story_draft \u4FDD\u5B58\u6539\u7A3F");
       if (draft.reviewed_sha256 === draft.sha256) this.update(id, { status: "completed", stage: "completed", progress: 100, result: { ...agentMeta, draft, review: draft.review, applied_issues: selectedReviewIssues } });
-      else this.update(id, { status: "awaiting_user", stage: "re_review_failed", progress: 82, result: { ...agentMeta, draft, applied_issues: selectedReviewIssues, review_error: "Pi Agent \u5DF2\u4FDD\u5B58\u6539\u7A3F\uFF0C\u4F46\u6CA1\u6709\u5B8C\u6210 story_review\uFF0C\u8BF7\u624B\u52A8\u6DF1\u5EA6\u5BA1\u67E5" } });
+      else this.update(id, { status: "completed", stage: "re_review_failed", progress: 100, result: { ...agentMeta, draft, applied_issues: selectedReviewIssues, review_error: "Pi Agent \u5DF2\u4FDD\u5B58\u6539\u7A3F\uFF0C\u4F46\u6CA1\u6709\u5B8C\u6210 story_review\uFF0C\u8BF7\u624B\u52A8\u6DF1\u5EA6\u5BA1\u67E5" } });
     } else if (type === "chat") {
       const reply = lastAssistantText(finalSession.messages);
       this.update(id, { status: "completed", stage: "completed", progress: 100, result: { ...agentMeta, reply } });
@@ -79114,9 +80244,24 @@ ${buildNovelDossier(imported.chapters, String(payload2.title_hint || ""))}`;
       const parsed2 = parseModelJson(lastAssistantText(finalSession.messages));
       this.update(id, { status: "completed", stage: "style_discussed", progress: 100, result: { ...agentMeta, reply: String(parsed2.reply || ""), patch: normalizeStylePatch(parsed2.patch) } });
     } else if (type === "plan") {
-      const approval = this.store.approvals(this.projectRoot, "pending").find((item) => item.session_id === session.id && item.operation === "plan.apply");
-      if (!approval) throw new Error("Pi Agent \u672A\u8C03\u7528 story_plan \u521B\u5EFA\u5927\u7EB2\u786E\u8BA4\u8BF7\u6C42");
-      this.update(id, { status: "awaiting_user", stage: "approve_plan", progress: 75, result: { ...agentMeta, agent_approval_id: approval.id, volume_outline_markdown: String(approval.payload.markdown || ""), summary: approval.payload.summary } });
+      const start = Number(request.payload?.start_chapter || 1), end = Number(request.payload?.end_chapter || start + 9), volume = Number(request.volume || 1);
+      let approval = this.store.approvals(this.projectRoot).find((item) => item.session_id === session.id && item.operation === "plan.apply" && !approvalIdsBeforeRun.has(item.id));
+      if (!approval) {
+        const markdown = usablePlanMarkdown(lastAssistantText(finalSession.messages), start, end);
+        if (!markdown) throw new Error("Pi Agent \u672A\u8C03\u7528 story_plan\uFF0C\u4E5F\u672A\u8FD4\u56DE\u53EF\u6062\u590D\u7684\u5B8C\u6574\u5927\u7EB2");
+        approval = this.store.createApproval(session.id, this.projectRoot, "plan.apply", {
+          volume,
+          plan_kind: start === end ? "chapter" : "volume",
+          start_chapter: start,
+          end_chapter: end,
+          markdown,
+          summary: `Pi Agent \u8FD4\u56DE\u4E86\u5B8C\u6574\u5927\u7EB2\u4F46\u6F0F\u8C03 story_plan\uFF0C\u7CFB\u7EDF\u5DF2\u81EA\u52A8\u8865\u5EFA\u786E\u8BA4\u8BF7\u6C42\uFF08\u7B2C${start}-${end}\u7AE0\uFF09`
+        });
+        this.console(id, "approval_recovered", { task: type, approval_id: approval.id, reason: "agent_returned_markdown_without_story_plan" });
+      }
+      if (approval.status === "approved") this.update(id, { status: "completed", stage: "completed", progress: 100, result: { ...agentMeta, agent_approval_id: approval.id, approval_result: approval.result, volume_outline_markdown: String(approval.payload.markdown || ""), summary: approval.payload.summary } });
+      else if (approval.status === "rejected") this.update(id, { status: "completed", stage: "plan_rejected", progress: 100, result: { ...agentMeta, agent_approval_id: approval.id, rejected: true, summary: approval.payload.summary } });
+      else this.update(id, { status: "awaiting_user", stage: "approve_plan", progress: 75, result: { ...agentMeta, agent_approval_id: approval.id, volume_outline_markdown: String(approval.payload.markdown || ""), summary: approval.payload.summary } });
     } else if (type === "init_discuss") {
       const parsed2 = parseModelJson(lastAssistantText(finalSession.messages)), patch = normalizeInitDraft(parsed2.patch, true);
       const collected = normalizeInitDraft({ ...normalizeInitDraft(request.payload?.draft), ...patch }), missingFields = initMissingFields(collected);
@@ -79133,6 +80278,46 @@ ${buildNovelDossier(imported.chapters, String(payload2.title_hint || ""))}`;
       const analysis = normalizeInitDraft({ ...parsed2, title: String(payload2.title_hint || parsed2.title || fallbackTitle), target_chapters: imported.chapters.length, hard_constraints: constraints });
       const created = await createImportedNovelProject(String(payload2.workspace_root || this.projectRoot), analysis, imported.chapters, imported.files);
       this.update(id, { status: "completed", stage: "completed", progress: 100, result: { ...agentMeta, analysis, ...created } });
+    } else if (type === "project_import_inspect") {
+      let parsed2;
+      let analysisSource = "agent";
+      try {
+        parsed2 = parseModelJson(lastAssistantText(finalSession.messages));
+      } catch {
+        this.update(id, { stage: "agent_correcting_format", progress: 60, result: agentMeta });
+        const corrected = await this.agent.promptAndWait(session.id, `WEBNOVEL_PROJECT_IMPORT_INSPECTION_FORMAT_CORRECTION
+\u4F60\u4E0A\u4E00\u6761\u56DE\u590D\u4E0D\u662F\u53EF\u89E3\u6790\u7684 JSON\u3002\u4E0D\u8981\u89E3\u91CA\u3001\u4E0D\u8981\u7EE7\u7EED\u6B63\u6587\u521B\u4F5C\u3001\u4E0D\u8981\u4F7F\u7528 Markdown \u4EE3\u7801\u5757\uFF0C\u53EA\u8F93\u51FA\u4E00\u4E2A JSON \u5BF9\u8C61\uFF0C\u5B57\u6BB5\u5FC5\u987B\u4E3A classification\u3001needs_initialization\u3001ready_to_import\u3001confidence\u3001title\u3001reasons\u3001recommended_action\u3002\u4ECD\u7136\u53EA\u4F9D\u636E\u4E0A\u4E00\u8F6E\u5DF2\u7ED9\u51FA\u7684\u76EE\u5F55\u7ED3\u6784\u4FE1\u606F\u3002`);
+        try {
+          parsed2 = parseModelJson(lastAssistantText(corrected.messages));
+          analysisSource = "agent_format_corrected";
+        } catch {
+          const report = request.payload?.deterministic_report;
+          const validProject = Boolean(report?.valid_project);
+          const canInitialize = Boolean(report?.can_initialize_legacy);
+          parsed2 = {
+            classification: validProject ? "initialized_project" : canInitialize ? "legacy_project" : "new_project",
+            needs_initialization: !validProject && canInitialize,
+            ready_to_import: validProject || canInitialize,
+            confidence: 0.95,
+            title: String(report?.title || request.payload?.root_name || ""),
+            reasons: validProject ? ["\u68C0\u6D4B\u5230\u6709\u6548\u9879\u76EE\u72B6\u6001"] : canInitialize ? ["\u68C0\u6D4B\u5230\u6B63\u6587\u76EE\u5F55\u4F46\u7F3A\u5C11\u6709\u6548\u7CFB\u7EDF\u72B6\u6001"] : ["\u672A\u68C0\u6D4B\u5230\u53EF\u63A5\u5165\u7684\u6B63\u6587\u9879\u76EE\u7ED3\u6784"],
+            recommended_action: validProject ? "\u76F4\u63A5\u5BFC\u5165\u5DF2\u521D\u59CB\u5316\u9879\u76EE" : canInitialize ? "\u521D\u59CB\u5316\u4E0A\u4F20\u526F\u672C\u540E\u5BFC\u5165" : "\u8865\u5145\u6B63\u6587\u76EE\u5F55\u540E\u91CD\u65B0\u68C0\u67E5"
+          };
+          analysisSource = "deterministic_fallback";
+        }
+      }
+      const classification = ["new_project", "legacy_project", "initialized_project"].includes(String(parsed2.classification)) ? String(parsed2.classification) : "legacy_project";
+      const analysis = {
+        classification,
+        needs_initialization: Boolean(parsed2.needs_initialization),
+        ready_to_import: Boolean(parsed2.ready_to_import),
+        confidence: Math.max(0, Math.min(1, Number(parsed2.confidence || 0))),
+        title: String(parsed2.title || request.payload?.root_name || ""),
+        reasons: Array.isArray(parsed2.reasons) ? parsed2.reasons.map(String).slice(0, 8) : [],
+        recommended_action: String(parsed2.recommended_action || ""),
+        source: analysisSource
+      };
+      this.update(id, { status: "awaiting_user", stage: "confirm_project_import", progress: 70, result: { ...agentMeta, analysis } });
     }
   }
   async complete(id, task, messages, options = {}) {
@@ -79201,7 +80386,7 @@ ${buildNovelDossier(imported.chapters, String(payload2.title_hint || ""))}`;
             project_root: this.projectRoot,
             task,
             model,
-            prefix_id: (0, import_node_crypto7.createHash)("sha256").update(`${model}
+            prefix_id: (0, import_node_crypto8.createHash)("sha256").update(`${model}
 ${messages[0]?.content || ""}
 ${messages[1]?.content || ""}`).digest("hex").slice(0, 24),
             prompt_cache_hit_tokens: hitTokens,
@@ -79238,6 +80423,41 @@ ${messages[1]?.content || ""}`).digest("hex").slice(0, 24),
       this.update(id, { status: "running", stage: "preparing", progress: 5, error: "" });
       const chapter = Number(request.chapter || 0);
       if (["write", "revise", "review", "review_revise"].includes(type) && (!Number.isInteger(chapter) || chapter < 1)) throw new Error("\u7AE0\u8282\u53F7\u5FC5\u987B\u662F\u5927\u4E8E 0 \u7684\u6574\u6570");
+      const latestWrittenChapter = type === "write" ? this.latestWrittenChapter() : 0;
+      if (type === "write" && chapter !== latestWrittenChapter + 1) {
+        const requiredChapter = latestWrittenChapter + 1;
+        this.update(id, {
+          status: "completed",
+          stage: "chapter_sequence_required",
+          progress: 100,
+          result: {
+            chapter,
+            generation_stopped: true,
+            latest_written_chapter: latestWrittenChapter,
+            required_chapter: requiredChapter,
+            reason: `\u5FC5\u987B\u6309\u987A\u5E8F\u521B\u4F5C\u6B63\u6587\uFF1A\u5F53\u524D\u6700\u65B0\u6B63\u6587\u662F\u7B2C ${latestWrittenChapter} \u7AE0\uFF0C\u8BF7\u5148\u5B8C\u6210\u7B2C ${requiredChapter} \u7AE0\uFF0C\u4E0D\u80FD\u8DF3\u5230\u7B2C ${chapter} \u7AE0\u3002`
+          }
+        });
+        return;
+      }
+      if (type === "write" && !this.chapterOutlinePath(chapter)) {
+        const requiredOutlinePath = `\u5927\u7EB2/\u7EC6\u7EB2_\u7B2C${String(chapter).padStart(3, "0")}\u7AE0.md`;
+        this.update(id, {
+          status: "completed",
+          stage: "chapter_outline_required",
+          progress: 100,
+          result: {
+            chapter,
+            generation_stopped: true,
+            required_outline_path: requiredOutlinePath,
+            suggested_prompt: `\u7B2C ${chapter} \u7AE0\u8FD8\u6CA1\u6709\u7EC6\u7EB2\uFF0C\u6B63\u6587\u751F\u6210\u5DF2\u505C\u6B62\u3002\u8BF7\u5148\u548C\u6211\u8BA8\u8BBA\u672C\u7AE0\u76EE\u6807\u3001\u51B2\u7A81\u63A8\u8FDB\u3001\u51FA\u573A\u4EBA\u7269\u3001\u4F0F\u7B14\u5904\u7406\u3001\u723D\u70B9\u548C\u7AE0\u672B\u94A9\u5B50\uFF1B\u786E\u8BA4\u540E\u5C06\u7EC6\u7EB2\u4FDD\u5B58\u5230 ${requiredOutlinePath}\uFF0C\u518D\u751F\u6210\u6B63\u6587\u3002
+
+[\u6211\u7684\u95EE\u9898]
+`
+          }
+        });
+        return;
+      }
       const context = chapter > 0 ? await this.projectContext(chapter) : "";
       const instruction = String(request.instruction || "").trim();
       const current = chapter > 0 ? this.store.draft(this.projectRoot, chapter) : void 0;
@@ -79253,7 +80473,7 @@ ${messages[1]?.content || ""}`).digest("hex").slice(0, 24),
         const uploadId = String(payload2?.upload_id || "");
         if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw new Error("\u65E0\u6548\u7684\u5BFC\u5165\u4F1A\u8BDD");
         this.update(id, { stage: "parsing_novel", progress: 12 });
-        const uploadRoot = (0, import_node_path13.join)(this.projectRoot, ".webnovel", "imports");
+        const uploadRoot = (0, import_node_path15.join)(this.projectRoot, ".webnovel", "imports");
         const imported = await loadUploadedNovel(uploadRoot, uploadId);
         const dossier = buildNovelDossier(imported.chapters, String(payload2?.title_hint || ""));
         system = `WEBNOVEL_IMPORT_ANALYSIS
@@ -79376,7 +80596,7 @@ ${context}` }, { role: "assistant", content: "\u5DF2\u8BFB\u53D6\u56FA\u5B9A\u98
         } catch (reviewError) {
           const reviewErrorText = reviewError instanceof Error ? reviewError.message : String(reviewError);
           this.console(id, "warning", { task: `${type}:review`, content: reviewErrorText });
-          this.update(id, { status: "awaiting_user", stage: "re_review_failed", progress: 82, result: { based_on_revision: current.revision, selected_issue_indices: requestedIndices, applied_issues: selectedIssues, draft: saved2, rewrite_model: revised.model, rewrite_usage: revised.usage, review_error: reviewErrorText } });
+          this.update(id, { status: "completed", stage: "re_review_failed", progress: 100, result: { based_on_revision: current.revision, selected_issue_indices: requestedIndices, applied_issues: selectedIssues, draft: saved2, rewrite_model: revised.model, rewrite_usage: revised.usage, review_error: reviewErrorText } });
         }
         return;
       } else if (type === "review") {
@@ -79401,38 +80621,38 @@ ${context}` }, { role: "assistant", content: "\u5DF2\u8BFB\u53D6\u56FA\u5B9A\u98
 ${context}` }, { role: "assistant", content: "\u5DF2\u8BFB\u53D6\u56FA\u5B9A\u9879\u76EE\u8D44\u6599\u3002" }, { role: "user", content: prompt }]);
       this.publish({ type: "text_delta", workflow_id: id, delta: result.content });
       const saved = this.store.saveDraft(this.projectRoot, chapter, result.content, current.revision);
-      this.update(id, { status: "awaiting_user", stage: "edit_draft", progress: 70, result: { chapter, draft: saved, model: result.model, usage: result.usage } });
+      this.update(id, { status: "completed", stage: "edit_draft", progress: 100, result: { chapter, draft: saved, model: result.model, usage: result.usage } });
     } catch (error51) {
       const detail = error51 instanceof Error ? error51.message : String(error51);
       this.console(id, "error", { task: type, content: detail });
-      this.update(id, { status: "failed", stage: "failed", error: detail });
+      if (this.store.workflow(this.projectRoot, id)) this.update(id, { status: "failed", stage: "failed", error: detail });
     }
   }
 };
 
 // src/server/memory-runtime.ts
-var import_node_crypto8 = require("node:crypto");
-var import_node_fs10 = require("node:fs");
-var import_promises16 = require("node:fs/promises");
-var import_node_path14 = require("node:path");
+var import_node_crypto9 = require("node:crypto");
+var import_node_fs12 = require("node:fs");
+var import_promises17 = require("node:fs/promises");
+var import_node_path16 = require("node:path");
 var import_node_sqlite9 = require("node:sqlite");
 var MemoryRuntime = class {
   constructor(projectRoot) {
     this.projectRoot = projectRoot;
-    this.webnovelDir = (0, import_node_path14.join)(projectRoot, ".webnovel");
-    this.logPath = (0, import_node_path14.join)(this.webnovelDir, "memory-process-log.jsonl");
+    this.webnovelDir = (0, import_node_path16.join)(projectRoot, ".webnovel");
+    this.logPath = (0, import_node_path16.join)(this.webnovelDir, "memory-process-log.jsonl");
   }
   webnovelDir;
   logPath;
   async log(phase, status, chapter, detail, extra = {}) {
-    await (0, import_promises16.mkdir)(this.webnovelDir, { recursive: true });
-    const record3 = { id: (0, import_node_crypto8.randomUUID)(), phase, status, chapter, detail, ...extra, created_at: (/* @__PURE__ */ new Date()).toISOString() };
-    await (0, import_promises16.appendFile)(this.logPath, `${JSON.stringify(record3)}
+    await (0, import_promises17.mkdir)(this.webnovelDir, { recursive: true });
+    const record3 = { id: (0, import_node_crypto9.randomUUID)(), phase, status, chapter, detail, ...extra, created_at: (/* @__PURE__ */ new Date()).toISOString() };
+    await (0, import_promises17.appendFile)(this.logPath, `${JSON.stringify(record3)}
 `, "utf8");
   }
   async recentLogs(limit = 100) {
-    if (!(0, import_node_fs10.existsSync)(this.logPath)) return [];
-    const lines = (await (0, import_promises16.readFile)(this.logPath, "utf8")).split(/\r?\n/).filter(Boolean).slice(-Math.max(1, limit)).reverse();
+    if (!(0, import_node_fs12.existsSync)(this.logPath)) return [];
+    const lines = (await (0, import_promises17.readFile)(this.logPath, "utf8")).split(/\r?\n/).filter(Boolean).slice(-Math.max(1, limit)).reverse();
     const result = [];
     for (const line of lines) try {
       result.push(JSON.parse(line));
@@ -79443,14 +80663,14 @@ var MemoryRuntime = class {
   async loadContext(chapter, windowSize = 3) {
     const startedAt = Date.now();
     await this.log("memory_read_started", "running", chapter, `\u5F00\u59CB\u8BFB\u53D6\u7B2C ${chapter} \u7AE0\u5199\u4F5C\u8BB0\u5FC6\uFF0C\u56DE\u6EAF\u6700\u8FD1 ${windowSize} \u7AE0`);
-    const memoryDirectory = (0, import_node_path14.join)(this.webnovelDir, "memory");
+    const memoryDirectory = (0, import_node_path16.join)(this.webnovelDir, "memory");
     const memories = [];
-    if ((0, import_node_fs10.existsSync)(memoryDirectory)) {
-      const candidates = (await (0, import_promises16.readdir)(memoryDirectory)).map((file2) => ({ file: file2, chapter: Number(file2.match(/^ch(\d+)\.json$/i)?.[1] || 0) })).filter((item) => item.chapter > 0 && item.chapter <= chapter).sort((left, right) => right.chapter - left.chapter).slice(0, Math.max(1, windowSize)).reverse();
+    if ((0, import_node_fs12.existsSync)(memoryDirectory)) {
+      const candidates = (await (0, import_promises17.readdir)(memoryDirectory)).map((file2) => ({ file: file2, chapter: Number(file2.match(/^ch(\d+)\.json$/i)?.[1] || 0) })).filter((item) => item.chapter > 0 && item.chapter <= chapter).sort((left, right) => right.chapter - left.chapter).slice(0, Math.max(1, windowSize)).reverse();
       for (const item of candidates) {
         try {
-          const payload2 = JSON.parse(await (0, import_promises16.readFile)((0, import_node_path14.join)(memoryDirectory, item.file), "utf8"));
-          memories.push({ ...payload2, memory_file: (0, import_node_path14.relative)(this.projectRoot, (0, import_node_path14.join)(memoryDirectory, item.file)).replaceAll("\\", "/") });
+          const payload2 = JSON.parse(await (0, import_promises17.readFile)((0, import_node_path16.join)(memoryDirectory, item.file), "utf8"));
+          memories.push({ ...payload2, memory_file: (0, import_node_path16.relative)(this.projectRoot, (0, import_node_path16.join)(memoryDirectory, item.file)).replaceAll("\\", "/") });
           await this.log("memory_file_loaded", "success", chapter, `\u5DF2\u8BFB\u53D6\u7B2C ${item.chapter} \u7AE0\u8BB0\u5FC6`, { source_chapter: item.chapter, memory_file: item.file });
         } catch (error51) {
           await this.log("memory_file_loaded", "failed", chapter, `\u7B2C ${item.chapter} \u7AE0\u8BB0\u5FC6\u8BFB\u53D6\u5931\u8D25\uFF1A${error51 instanceof Error ? error51.message : String(error51)}`, { source_chapter: item.chapter });
@@ -79458,8 +80678,8 @@ var MemoryRuntime = class {
       }
     }
     const entities = [], relationships = [], chapterSummaries = [];
-    const dbPath = (0, import_node_path14.join)(this.webnovelDir, "index.db");
-    if ((0, import_node_fs10.existsSync)(dbPath)) {
+    const dbPath = (0, import_node_path16.join)(this.webnovelDir, "index.db");
+    if ((0, import_node_fs12.existsSync)(dbPath)) {
       const database = new import_node_sqlite9.DatabaseSync(dbPath, { readOnly: true });
       try {
         try {
@@ -79493,6 +80713,105 @@ var MemoryRuntime = class {
     };
   }
 };
+
+// src/server/project-trash-service.ts
+var import_node_crypto10 = require("node:crypto");
+var import_node_fs13 = require("node:fs");
+var import_promises18 = require("node:fs/promises");
+var import_node_path17 = require("node:path");
+var TRASH_DIRECTORY = ".webnovel-trash";
+var ITEMS_DIRECTORY = "items";
+var ID_PATTERN = /^\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f-]{36}$/i;
+function isWithin(parent, child) {
+  const path = (0, import_node_path17.relative)((0, import_node_path17.resolve)(parent), (0, import_node_path17.resolve)(child));
+  return path !== "" && !path.startsWith("..") && !(0, import_node_path17.isAbsolute)(path);
+}
+function itemDirectory(workspaceRoot, id) {
+  if (!ID_PATTERN.test(id)) throw new Error("\u65E0\u6548\u7684\u56DE\u6536\u7AD9\u9879\u76EE\u7F16\u53F7");
+  const root = (0, import_node_path17.resolve)(workspaceRoot, TRASH_DIRECTORY, ITEMS_DIRECTORY);
+  const item = (0, import_node_path17.resolve)(root, id);
+  if (!isWithin(root, item)) throw new Error("\u56DE\u6536\u7AD9\u8DEF\u5F84\u8D8A\u754C");
+  return item;
+}
+async function readManifest(directory) {
+  try {
+    const value = JSON.parse(await (0, import_promises18.readFile)((0, import_node_path17.join)(directory, "manifest.json"), "utf8"));
+    return value?.id && value?.original_root && value?.title ? value : void 0;
+  } catch {
+    return void 0;
+  }
+}
+async function listTrashedProjects(workspaceRoot) {
+  const root = (0, import_node_path17.resolve)(workspaceRoot, TRASH_DIRECTORY, ITEMS_DIRECTORY);
+  const entries = await (0, import_promises18.readdir)(root, { withFileTypes: true }).catch(() => []);
+  const items = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const manifest = await readManifest((0, import_node_path17.join)(root, entry.name));
+    if (manifest && (0, import_node_fs13.existsSync)((0, import_node_path17.join)(root, entry.name, "project"))) items.push(manifest);
+  }
+  return items.sort((left, right) => right.trashed_at.localeCompare(left.trashed_at));
+}
+async function trashProject(workspaceRoot, projectRoot, activeProjectRoot) {
+  const workspace = (0, import_node_path17.resolve)(workspaceRoot);
+  const project = (0, import_node_path17.resolve)(projectRoot);
+  if (project === (0, import_node_path17.resolve)(activeProjectRoot)) throw new Error("\u5F53\u524D\u6B63\u5728\u8FD0\u884C\u7684\u5C0F\u8BF4\u4E0D\u80FD\u5220\u9664\uFF0C\u8BF7\u5148\u8FDB\u5165\u53E6\u4E00\u90E8\u5C0F\u8BF4");
+  if (!isWithin(workspace, project) || project.includes(`${TRASH_DIRECTORY}`)) throw new Error("\u53EA\u80FD\u5220\u9664\u5F53\u524D\u5DE5\u4F5C\u533A\u5185\u7684\u5C0F\u8BF4");
+  const projectInfo = await (0, import_promises18.lstat)(project).catch(() => void 0);
+  if (!projectInfo?.isDirectory() || projectInfo.isSymbolicLink()) throw new Error("\u5C0F\u8BF4\u76EE\u5F55\u4E0D\u5B58\u5728\u6216\u4E0D\u662F\u666E\u901A\u76EE\u5F55");
+  let state2;
+  try {
+    state2 = JSON.parse(await (0, import_promises18.readFile)((0, import_node_path17.join)(project, ".webnovel", "state.json"), "utf8"));
+  } catch {
+    throw new Error("\u76EE\u6807\u76EE\u5F55\u4E0D\u662F\u6709\u6548\u7684\u5C0F\u8BF4\u9879\u76EE");
+  }
+  const now = /* @__PURE__ */ new Date();
+  const id = `${now.toISOString().replace(/[:.]/g, "-")}-${(0, import_node_crypto10.randomUUID)()}`;
+  const item = itemDirectory(workspace, id);
+  const storedProject = (0, import_node_path17.join)(item, "project");
+  const manifest = {
+    id,
+    title: String(state2.project_info?.title || state2.title || (0, import_node_path17.basename)(project)),
+    original_root: project,
+    trashed_at: now.toISOString(),
+    current_chapter: Number(state2.progress?.current_chapter || 0),
+    total_words: Number(state2.progress?.total_words || 0)
+  };
+  await (0, import_promises18.mkdir)(item, { recursive: true });
+  try {
+    await (0, import_promises18.rename)(project, storedProject);
+    await (0, import_promises18.writeFile)((0, import_node_path17.join)(item, "manifest.json"), `${JSON.stringify(manifest, null, 2)}
+`, "utf8");
+  } catch (error51) {
+    if ((0, import_node_fs13.existsSync)(storedProject) && !(0, import_node_fs13.existsSync)(project)) await (0, import_promises18.rename)(storedProject, project).catch(() => void 0);
+    await (0, import_promises18.rm)(item, { recursive: true, force: true }).catch(() => void 0);
+    throw error51;
+  }
+  return manifest;
+}
+async function restoreTrashedProject(workspaceRoot, id) {
+  const workspace = (0, import_node_path17.resolve)(workspaceRoot);
+  const item = itemDirectory(workspace, id);
+  const manifest = await readManifest(item);
+  if (!manifest) throw new Error("\u56DE\u6536\u7AD9\u9879\u76EE\u4E0D\u5B58\u5728\u6216\u8BB0\u5F55\u5DF2\u635F\u574F");
+  const target = (0, import_node_path17.resolve)(manifest.original_root);
+  if (!isWithin(workspace, target)) throw new Error("\u539F\u59CB\u5C0F\u8BF4\u8DEF\u5F84\u5DF2\u8D85\u51FA\u5F53\u524D\u5DE5\u4F5C\u533A");
+  if ((0, import_node_fs13.existsSync)(target)) throw new Error("\u539F\u59CB\u4F4D\u7F6E\u5DF2\u5B58\u5728\u540C\u540D\u76EE\u5F55\uFF0C\u8BF7\u5148\u79FB\u8D70\u6216\u91CD\u547D\u540D\u8BE5\u76EE\u5F55");
+  const storedProject = (0, import_node_path17.join)(item, "project");
+  if (!(0, import_node_fs13.existsSync)(storedProject)) throw new Error("\u56DE\u6536\u7AD9\u4E2D\u7684\u5C0F\u8BF4\u5907\u4EFD\u4E0D\u5B58\u5728");
+  await (0, import_promises18.mkdir)((0, import_node_path17.dirname)(target), { recursive: true });
+  await (0, import_promises18.rename)(storedProject, target);
+  await (0, import_promises18.rm)(item, { recursive: true, force: true });
+  return { ...manifest, restored_root: target };
+}
+async function purgeTrashedProject(workspaceRoot, id, confirmation) {
+  const item = itemDirectory((0, import_node_path17.resolve)(workspaceRoot), id);
+  const manifest = await readManifest(item);
+  if (!manifest) throw new Error("\u56DE\u6536\u7AD9\u9879\u76EE\u4E0D\u5B58\u5728\u6216\u8BB0\u5F55\u5DF2\u635F\u574F");
+  if (confirmation !== manifest.title) throw new Error("\u8BF7\u8F93\u5165\u5B8C\u6574\u5C0F\u8BF4\u540D\u79F0\u4EE5\u786E\u8BA4\u6C38\u4E45\u5220\u9664");
+  await (0, import_promises18.rm)(item, { recursive: true, force: false });
+  return manifest;
+}
 
 // src/server/app.ts
 var parsed = (value, fallback) => {
@@ -79535,12 +80854,71 @@ function enrich(rows) {
 async function createApp(options) {
   const app = (0, import_fastify.default)({ logger: true });
   app.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: 32 * 1024 * 1024 }, (_request, body, done) => done(null, body));
-  const projectRoot = (0, import_node_path15.resolve)(options.projectRoot);
-  const webnovelDir = (0, import_node_path15.join)(projectRoot, ".webnovel");
-  const dbPath = (0, import_node_path15.join)(webnovelDir, "index.db");
-  const csrf = (0, import_node_crypto9.randomBytes)(24).toString("base64url");
-  const writer = options.writer === false ? void 0 : new WriterStore((0, import_node_path15.join)(webnovelDir, "writer.db"));
-  const secretStore = writer ? options.secretStore || new ProjectSecretStore((0, import_node_path15.join)(webnovelDir, "credentials.json")) : void 0;
+  const projectRoot = (0, import_node_path18.resolve)(options.projectRoot);
+  const webnovelDir = (0, import_node_path18.join)(projectRoot, ".webnovel");
+  const workspaceRoot = (0, import_node_path18.resolve)(options.workspaceRoot || projectRoot);
+  const sharedRagDir = (0, import_node_path18.join)(workspaceRoot, ".webnovel-shared");
+  const legacyProjectDataDirs = [webnovelDir];
+  if (options.writer !== false && (0, import_node_fs14.existsSync)(workspaceRoot)) {
+    for (const entry of await (0, import_promises19.readdir)(workspaceRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      const candidate = (0, import_node_path18.join)(workspaceRoot, entry.name, ".webnovel");
+      if (candidate !== webnovelDir && (0, import_node_fs14.existsSync)(candidate)) legacyProjectDataDirs.push(candidate);
+    }
+  }
+  const dbPath = (0, import_node_path18.join)(webnovelDir, "index.db");
+  const csrf = (0, import_node_crypto11.randomBytes)(24).toString("base64url");
+  const writer = options.writer === false ? void 0 : new WriterStore((0, import_node_path18.join)(webnovelDir, "writer.db"));
+  let secretStore;
+  if (writer) {
+    if (options.secretStore) secretStore = options.secretStore;
+    else {
+      const projectSecrets = new ProjectSecretStore((0, import_node_path18.join)(webnovelDir, "credentials.json"));
+      const sharedRagSecrets = new ProjectSecretStore((0, import_node_path18.join)(sharedRagDir, "rag-credentials.json"));
+      for (const name of ["embedding", "rerank"]) {
+        if (await sharedRagSecrets.get(name)) continue;
+        for (const directory of legacyProjectDataDirs) {
+          const legacyValue = await new ProjectSecretStore((0, import_node_path18.join)(directory, "credentials.json")).get(name).catch(() => "");
+          if (!legacyValue) continue;
+          await sharedRagSecrets.set(name, legacyValue);
+          break;
+        }
+      }
+      secretStore = new RoutedSecretStore(projectSecrets, sharedRagSecrets);
+    }
+  }
+  const sharedRagSettings = writer ? new SharedRagSettingsStore((0, import_node_path18.join)(sharedRagDir, "rag-settings.json")) : void 0;
+  if (writer && sharedRagSettings) {
+    const projectSettings = writer.settings();
+    if (!sharedRagSettings.exists()) {
+      let migrationSeed = pickRagSettings(projectSettings);
+      if (!Object.keys(migrationSeed).length) {
+        for (const directory of legacyProjectDataDirs) {
+          const legacyDatabasePath = (0, import_node_path18.join)(directory, "writer.db");
+          if (!(0, import_node_fs14.existsSync)(legacyDatabasePath)) continue;
+          const legacyDatabase = new import_node_sqlite10.DatabaseSync(legacyDatabasePath, { readOnly: true });
+          try {
+            const rows = legacyDatabase.prepare("SELECT key,value FROM settings WHERE key LIKE 'embedding_%' OR key LIKE 'rerank_%'").all();
+            const candidate = pickRagSettings(Object.fromEntries(rows.map((row) => {
+              try {
+                return [row.key, JSON.parse(row.value)];
+              } catch {
+                return [row.key, row.value];
+              }
+            })));
+            if (Object.keys(candidate).length) {
+              migrationSeed = candidate;
+              break;
+            }
+          } finally {
+            legacyDatabase.close();
+          }
+        }
+      }
+      await sharedRagSettings.save(migrationSeed);
+    }
+    writer.deleteSettings([...RAG_SETTING_KEYS]);
+  }
   if (writer && secretStore) {
     const legacy = writer.settings();
     const legacyKeys = [["api_key", "deepseek"], ["embedding_api_key", "embedding"], ["rerank_api_key", "rerank"]];
@@ -79554,63 +80932,52 @@ async function createApp(options) {
   const initialDeepSeekKey = secretStore ? await secretStore.get("deepseek") : "";
   if (initialDeepSeekKey) await agentBackend?.setApiKey?.("deepseek", initialDeepSeekKey);
   const ragRuntime = writer && secretStore ? new RagRuntime(projectRoot, async () => {
-    const stored = writer.settings();
-    return {
-      embedding_provider: stored.embedding_provider || "modelscope",
-      embedding_base_url: stored.embedding_base_url || "https://api-inference.modelscope.cn/v1",
-      embedding_model: stored.embedding_model || "Qwen/Qwen3-Embedding-8B",
-      embedding_auto_enabled: stored.embedding_auto_enabled === void 0 ? true : stored.embedding_auto_enabled,
-      embedding_model_priority: stored.embedding_model_priority || [],
-      rerank_provider: stored.rerank_provider || "jina",
-      rerank_base_url: stored.rerank_base_url || "https://api.jina.ai/v1",
-      rerank_model: stored.rerank_model || "jina-reranker-v3",
-      rerank_auto_enabled: stored.rerank_auto_enabled === void 0 ? true : stored.rerank_auto_enabled,
-      rerank_model_priority: stored.rerank_model_priority || [],
-      rerank_uses_embedding_key: stored.rerank_uses_embedding_key
-    };
+    return sharedRagSettings.get();
   }, (name) => secretStore.get(name), options.fetchImpl || globalThis.fetch) : void 0;
   const memoryRuntime = writer ? new MemoryRuntime(projectRoot) : void 0;
   const agent = writer && agentBackend ? new PiSessionService(projectRoot, writer, agentBackend, ragRuntime ? (query, limit, chapter) => ragRuntime.search(query, limit, chapter) : void 0, memoryRuntime ? (chapter, windowSize) => memoryRuntime.loadContext(chapter, windowSize) : void 0) : void 0;
   const workflowService = writer && secretStore ? new WriterWorkflowService(projectRoot, writer, secretStore, options.fetchImpl || globalThis.fetch, agent) : void 0;
   await app.register(import_sensible.default);
   await app.register(import_cors.default, { origin: [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/], methods: ["GET", "POST", "PUT", "DELETE"] });
-  app.setErrorHandler((error51, _request, reply) => {
+  app.setErrorHandler((error51, request, reply) => {
     if (error51 instanceof AgentError) return reply.code(error51.statusCode).send({ error: error51.code, detail: error51.message });
     const candidate = error51 && typeof error51 === "object" ? error51 : {};
     const status = typeof candidate.statusCode === "number" ? candidate.statusCode : 500;
-    return reply.code(status).send({ detail: status >= 500 ? "\u670D\u52A1\u5185\u90E8\u9519\u8BEF" : String(candidate.message || "\u8BF7\u6C42\u5931\u8D25") });
+    const detail = String(candidate.message || "\u8BF7\u6C42\u5931\u8D25");
+    if (status >= 500) request.log.error({ err: error51, request_id: request.id }, "request failed");
+    return reply.code(status).send({ detail: status >= 500 ? `\u670D\u52A1\u5185\u90E8\u9519\u8BEF\uFF1A${detail}` : detail, request_id: request.id });
   });
   const state2 = async (required2 = false) => {
     try {
-      return JSON.parse(await (0, import_promises17.readFile)((0, import_node_path15.join)(webnovelDir, "state.json"), "utf8"));
+      return JSON.parse(await (0, import_promises19.readFile)((0, import_node_path18.join)(webnovelDir, "state.json"), "utf8"));
     } catch {
       if (required2) throw app.httpErrors.notFound("state.json \u4E0D\u5B58\u5728");
       return {};
     }
   };
   const db = () => {
-    if (!(0, import_node_fs11.existsSync)(dbPath)) throw app.httpErrors.notFound("index.db \u4E0D\u5B58\u5728");
+    if (!(0, import_node_fs14.existsSync)(dbPath)) throw app.httpErrors.notFound("index.db \u4E0D\u5B58\u5728");
     return openReadonly(dbPath);
   };
-  const vectorDbPath = (0, import_node_path15.join)(webnovelDir, "vectors.db");
-  const legacyVectorDbPath = (0, import_node_path15.join)(webnovelDir, "vector.db");
+  const vectorDbPath = (0, import_node_path18.join)(webnovelDir, "vectors.db");
+  const legacyVectorDbPath = (0, import_node_path18.join)(webnovelDir, "vector.db");
   const inspectVectorDb = async () => {
     const result = {
-      path: (0, import_node_path15.relative)(projectRoot, vectorDbPath).replaceAll("\\", "/"),
-      exists: (0, import_node_fs11.existsSync)(vectorDbPath),
+      path: (0, import_node_path18.relative)(projectRoot, vectorDbPath).replaceAll("\\", "/"),
+      exists: (0, import_node_fs14.existsSync)(vectorDbPath),
       valid: false,
       record_count: 0,
       size_bytes: 0,
       schema_version: "",
-      legacy_path: (0, import_node_fs11.existsSync)(legacyVectorDbPath) ? (0, import_node_path15.relative)(projectRoot, legacyVectorDbPath).replaceAll("\\", "/") : ""
+      legacy_path: (0, import_node_fs14.existsSync)(legacyVectorDbPath) ? (0, import_node_path18.relative)(projectRoot, legacyVectorDbPath).replaceAll("\\", "/") : ""
     };
-    if (!(0, import_node_fs11.existsSync)(vectorDbPath)) {
-      result.error = (0, import_node_fs11.existsSync)(legacyVectorDbPath) ? "\u68C0\u6D4B\u5230\u65E7\u7248 vector.db\uFF0C\u5C1A\u672A\u8FC1\u79FB\u5230\u6807\u51C6 vectors.db" : "vectors.db \u4E0D\u5B58\u5728\uFF0CRAG \u5C1A\u672A\u521D\u59CB\u5316";
-      result.solution = (0, import_node_fs11.existsSync)(legacyVectorDbPath) ? "\u70B9\u51FB\u4FEE\u590D\u53EF\u5907\u4EFD\u5E76\u8FC1\u79FB\u65E7\u5411\u91CF\u5E93" : "\u70B9\u51FB\u521D\u59CB\u5316\u53EF\u521B\u5EFA\u6807\u51C6\u5411\u91CF\u5E93\uFF1B\u968F\u540E\u8FD0\u884C\u7D22\u5F15\u4EFB\u52A1\u751F\u6210\u5411\u91CF";
+    if (!(0, import_node_fs14.existsSync)(vectorDbPath)) {
+      result.error = (0, import_node_fs14.existsSync)(legacyVectorDbPath) ? "\u68C0\u6D4B\u5230\u65E7\u7248 vector.db\uFF0C\u5C1A\u672A\u8FC1\u79FB\u5230\u6807\u51C6 vectors.db" : "vectors.db \u4E0D\u5B58\u5728\uFF0CRAG \u5C1A\u672A\u521D\u59CB\u5316";
+      result.solution = (0, import_node_fs14.existsSync)(legacyVectorDbPath) ? "\u70B9\u51FB\u4FEE\u590D\u53EF\u5907\u4EFD\u5E76\u8FC1\u79FB\u65E7\u5411\u91CF\u5E93" : "\u70B9\u51FB\u521D\u59CB\u5316\u53EF\u521B\u5EFA\u6807\u51C6\u5411\u91CF\u5E93\uFF1B\u968F\u540E\u8FD0\u884C\u7D22\u5F15\u4EFB\u52A1\u751F\u6210\u5411\u91CF";
       return result;
     }
     try {
-      result.size_bytes = (await (0, import_promises17.stat)(vectorDbPath)).size;
+      result.size_bytes = (await (0, import_promises19.stat)(vectorDbPath)).size;
       const database = new import_node_sqlite10.DatabaseSync(vectorDbPath, { readOnly: true });
       try {
         const integrity = String(database.prepare("PRAGMA quick_check").get()?.quick_check || "");
@@ -79652,12 +81019,12 @@ async function createApp(options) {
     CREATE INDEX IF NOT EXISTS idx_bm25_term ON bm25_index(term);
   `);
   const manuscriptRows = async () => {
-    const root = (0, import_node_path15.join)(projectRoot, "\u6B63\u6587");
-    if (!(0, import_node_fs11.existsSync)(root)) return [];
+    const root = (0, import_node_path18.join)(projectRoot, "\u6B63\u6587");
+    if (!(0, import_node_fs14.existsSync)(root)) return [];
     const result = [];
     const visit = async (directory) => {
-      for (const entry of await (0, import_promises17.readdir)(directory, { withFileTypes: true })) {
-        const path = (0, import_node_path15.join)(directory, entry.name);
+      for (const entry of await (0, import_promises19.readdir)(directory, { withFileTypes: true })) {
+        const path = (0, import_node_path18.join)(directory, entry.name);
         if (entry.isDirectory()) await visit(path);
         else {
           const match = /^第0*(\d+)章(?:[-_ ](.*?))?\.(?:md|txt|markdown)$/i.exec(entry.name);
@@ -79665,7 +81032,7 @@ async function createApp(options) {
           result.push({
             chapter: Number(match[1]),
             title: String(match[2] || `\u7B2C${Number(match[1])}\u7AE0`),
-            location: (0, import_node_path15.relative)(projectRoot, path).replaceAll("\\", "/")
+            location: (0, import_node_path18.relative)(projectRoot, path).replaceAll("\\", "/")
           });
         }
       }
@@ -79675,7 +81042,7 @@ async function createApp(options) {
   };
   const chapterSource = async (chapter) => {
     let location = "";
-    if ((0, import_node_fs11.existsSync)(dbPath)) {
+    if ((0, import_node_fs14.existsSync)(dbPath)) {
       const database = openReadonly(dbPath);
       try {
         location = String(one(database, "SELECT location FROM chapters WHERE chapter=?", chapter)?.location || "");
@@ -79685,10 +81052,10 @@ async function createApp(options) {
     }
     if (!location) location = (await manuscriptRows()).find((item) => item.chapter === chapter)?.location || "";
     if (!location) return void 0;
-    const target = (0, import_node_path15.resolve)(projectRoot, location);
-    if (target !== projectRoot && !target.startsWith(`${projectRoot}${import_node_path15.sep}`)) throw app.httpErrors.badRequest("\u7AE0\u8282\u6B63\u6587\u8DEF\u5F84\u8D8A\u754C");
-    if (!(0, import_node_fs11.existsSync)(target)) return void 0;
-    return { content: await (0, import_promises17.readFile)(target, "utf8"), location: (0, import_node_path15.relative)(projectRoot, target).replaceAll("\\", "/") };
+    const target = (0, import_node_path18.resolve)(projectRoot, location);
+    if (target !== projectRoot && !target.startsWith(`${projectRoot}${import_node_path18.sep}`)) throw app.httpErrors.badRequest("\u7AE0\u8282\u6B63\u6587\u8DEF\u5F84\u8D8A\u754C");
+    if (!(0, import_node_fs14.existsSync)(target)) return void 0;
+    return { content: await (0, import_promises19.readFile)(target, "utf8"), location: (0, import_node_path18.relative)(projectRoot, target).replaceAll("\\", "/") };
   };
   app.get("/api/project/info", () => state2(true));
   app.get("/api/health", () => ({
@@ -79707,9 +81074,9 @@ async function createApp(options) {
   }));
   app.get("/api/story-runtime/health", async () => {
     const payload2 = await state2();
-    const commits = (0, import_node_path15.join)(webnovelDir, "commits");
-    const files = (0, import_node_fs11.existsSync)(commits) ? await (0, import_promises17.readdir)(commits) : [];
-    return { mainline_ready: files.length > 0, latest_commit_status: files.length ? "committed" : "missing", fallback_sources: files.length ? [] : ["state"], progress: payload2.progress || {} };
+    const commitDirectories = [(0, import_node_path18.join)(projectRoot, ".story-system", "commits"), (0, import_node_path18.join)(webnovelDir, "commits")];
+    const commitFiles = (await Promise.all(commitDirectories.map(async (directory) => (0, import_node_fs14.existsSync)(directory) ? (await (0, import_promises19.readdir)(directory)).filter((file2) => file2.endsWith(".json")) : []))).flat();
+    return { mainline_ready: commitFiles.length > 0, latest_commit_status: commitFiles.length ? "committed" : "missing", fallback_sources: commitFiles.length ? [] : ["state", "index"], progress: payload2.progress || {} };
   });
   app.get("/api/entities", (request) => {
     const q = request.query, database = db();
@@ -79798,15 +81165,15 @@ async function createApp(options) {
     }
   });
   app.get("/api/commits", async (request) => {
-    const directory = (0, import_node_path15.join)(webnovelDir, "commits");
-    if (!(0, import_node_fs11.existsSync)(directory)) return { items: [], total: 0 };
-    const files = (await (0, import_promises17.readdir)(directory)).filter((file2) => file2.endsWith(".json")).sort().reverse();
-    const items = await Promise.all(files.slice(0, bounded(request.query.limit, 20, 200)).map(async (file2) => parsed(await (0, import_promises17.readFile)((0, import_node_path15.join)(directory, file2), "utf8"), {})));
+    const directory = (0, import_node_path18.join)(webnovelDir, "commits");
+    if (!(0, import_node_fs14.existsSync)(directory)) return { items: [], total: 0 };
+    const files = (await (0, import_promises19.readdir)(directory)).filter((file2) => file2.endsWith(".json")).sort().reverse();
+    const items = await Promise.all(files.slice(0, bounded(request.query.limit, 20, 200)).map(async (file2) => parsed(await (0, import_promises19.readFile)((0, import_node_path18.join)(directory, file2), "utf8"), {})));
     return { items, total: files.length };
   });
   app.get("/api/contracts/summary", async () => ({ chapter: (await state2()).progress && (await state2()).progress.current_chapter, counts: {}, current_contracts: {} }));
   app.get("/api/env-status", async () => {
-    const settings2 = writer?.settings() || {};
+    const settings2 = sharedRagSettings ? await sharedRagSettings.get() : {};
     const embeddingKey = secretStore ? await secretStore.get("embedding") : "";
     const rerankKey = settings2.rerank_uses_embedding_key ? embeddingKey : secretStore ? await secretStore.get("rerank") : "";
     const vectorDb = await inspectVectorDb();
@@ -79819,7 +81186,7 @@ async function createApp(options) {
   });
   app.get("/api/env-status/probe", async () => {
     const vectorDb = await inspectVectorDb();
-    const settings2 = writer?.settings() || {};
+    const settings2 = sharedRagSettings ? await sharedRagSettings.get() : {};
     const embeddingKey = secretStore ? await secretStore.get("embedding") : "";
     const rerankKey = settings2.rerank_uses_embedding_key ? embeddingKey : secretStore ? await secretStore.get("rerank") : "";
     const checks = [
@@ -79831,32 +81198,43 @@ async function createApp(options) {
   });
   app.get("/api/story-events/health", () => ({ ok: true }));
   async function tree(directory) {
-    const entries = await (0, import_promises17.readdir)(directory, { withFileTypes: true });
-    return Promise.all(entries.filter((item) => !item.name.startsWith(".")).map(async (item) => ({ name: item.name, path: (0, import_node_path15.relative)(projectRoot, (0, import_node_path15.join)(directory, item.name)).replaceAll(import_node_path15.sep, "/"), type: item.isDirectory() ? "directory" : "file", ...item.isDirectory() ? { children: await tree((0, import_node_path15.join)(directory, item.name)) } : {} })));
+    const chapterNumber2 = (name) => {
+      const match = /第\s*0*(\d+)\s*章/i.exec(name) || /chapter[_\s-]*0*(\d+)/i.exec(name) || /^0*(\d+)[_\s-]/.exec(name);
+      return match ? Number(match[1]) : void 0;
+    };
+    const entries = (await (0, import_promises19.readdir)(directory, { withFileTypes: true })).filter((item) => !item.name.startsWith(".")).sort((left, right) => {
+      if (left.isDirectory() !== right.isDirectory()) return left.isDirectory() ? -1 : 1;
+      const leftChapter = chapterNumber2(left.name), rightChapter = chapterNumber2(right.name);
+      if (leftChapter !== void 0 && rightChapter !== void 0 && leftChapter !== rightChapter) return leftChapter - rightChapter;
+      if (leftChapter !== void 0 && rightChapter === void 0) return -1;
+      if (leftChapter === void 0 && rightChapter !== void 0) return 1;
+      return left.name.localeCompare(right.name, "zh-CN", { numeric: true, sensitivity: "base" });
+    });
+    return Promise.all(entries.map(async (item) => ({ name: item.name, path: (0, import_node_path18.relative)(projectRoot, (0, import_node_path18.join)(directory, item.name)).replaceAll(import_node_path18.sep, "/"), type: item.isDirectory() ? "directory" : "file", ...item.isDirectory() ? { children: await tree((0, import_node_path18.join)(directory, item.name)) } : {} })));
   }
   app.get("/api/files/tree", async () => ({ items: await tree(projectRoot) }));
   app.get("/api/files/read", async (request) => {
     const requested = queryValue(request.query.path) || "";
-    const target = (0, import_node_path15.resolve)(projectRoot, requested);
-    if (target !== projectRoot && !target.startsWith(`${projectRoot}${import_node_path15.sep}`)) throw app.httpErrors.forbidden("\u8DEF\u5F84\u8D8A\u754C");
-    const info = await (0, import_promises17.stat)(target);
+    const target = (0, import_node_path18.resolve)(projectRoot, requested);
+    if (target !== projectRoot && !target.startsWith(`${projectRoot}${import_node_path18.sep}`)) throw app.httpErrors.forbidden("\u8DEF\u5F84\u8D8A\u754C");
+    const info = await (0, import_promises19.stat)(target);
     if (!info.isFile() || info.size > 2e6) throw app.httpErrors.badRequest("\u6587\u4EF6\u4E0D\u53EF\u8BFB\u53D6");
-    const content = await (0, import_promises17.readFile)(target, "utf8");
-    return { path: requested, content, content_hash: (0, import_node_crypto9.createHash)("sha256").update(content).digest("hex") };
+    const content = await (0, import_promises19.readFile)(target, "utf8");
+    return { path: requested, content, content_hash: (0, import_node_crypto11.createHash)("sha256").update(content).digest("hex") };
   });
   app.get("/api/system/rag-process-logs", async (request) => {
     const limit = bounded(request.query.limit, 100, 500);
-    const runtimePath = (0, import_node_path15.join)(webnovelDir, "rag-process-log.jsonl");
+    const runtimePath = (0, import_node_path18.join)(webnovelDir, "rag-process-log.jsonl");
     const runtimeLogs = [];
-    if ((0, import_node_fs11.existsSync)(runtimePath)) {
-      const lines = (await (0, import_promises17.readFile)(runtimePath, "utf8")).split(/\r?\n/).filter(Boolean).slice(-limit).reverse();
+    if ((0, import_node_fs14.existsSync)(runtimePath)) {
+      const lines = (await (0, import_promises19.readFile)(runtimePath, "utf8")).split(/\r?\n/).filter(Boolean).slice(-limit).reverse();
       for (const line of lines) try {
         runtimeLogs.push(JSON.parse(line));
       } catch {
       }
     }
     let queryLogs = [];
-    if ((0, import_node_fs11.existsSync)(dbPath)) {
+    if ((0, import_node_fs14.existsSync)(dbPath)) {
       const database = openReadonly(dbPath);
       try {
         queryLogs = all(database, "SELECT * FROM rag_query_log ORDER BY created_at DESC, id DESC LIMIT ?", limit);
@@ -79870,20 +81248,20 @@ async function createApp(options) {
   });
   app.get("/api/system/memory-processes", async (request) => {
     const limit = bounded(request.query.limit, 100, 500);
-    const memoryDirectory = (0, import_node_path15.join)(webnovelDir, "memory"), commitDirectory = (0, import_node_path15.join)(projectRoot, ".story-system", "commits");
-    const files = (0, import_node_fs11.existsSync)(memoryDirectory) ? (await (0, import_promises17.readdir)(memoryDirectory)).filter((file2) => /^ch\d+\.json$/i.test(file2)).sort().reverse().slice(0, limit) : [];
+    const memoryDirectory = (0, import_node_path18.join)(webnovelDir, "memory"), commitDirectory = (0, import_node_path18.join)(projectRoot, ".story-system", "commits");
+    const files = (0, import_node_fs14.existsSync)(memoryDirectory) ? (await (0, import_promises19.readdir)(memoryDirectory)).filter((file2) => /^ch\d+\.json$/i.test(file2)).sort().reverse().slice(0, limit) : [];
     const items = await Promise.all(files.map(async (file2) => {
-      const memoryPath = (0, import_node_path15.join)(memoryDirectory, file2), memory = parsed(await (0, import_promises17.readFile)(memoryPath, "utf8"), {});
+      const memoryPath = (0, import_node_path18.join)(memoryDirectory, file2), memory = parsed(await (0, import_promises19.readFile)(memoryPath, "utf8"), {});
       const chapter = Number(memory.chapter || file2.match(/\d+/)?.[0] || 0);
-      const commitPath = (0, import_node_path15.join)(commitDirectory, `chapter_${String(chapter).padStart(3, "0")}.commit.json`);
-      const commit = (0, import_node_fs11.existsSync)(commitPath) ? parsed(await (0, import_promises17.readFile)(commitPath, "utf8"), {}) : {};
+      const commitPath = (0, import_node_path18.join)(commitDirectory, `chapter_${String(chapter).padStart(3, "0")}.commit.json`);
+      const commit = (0, import_node_fs14.existsSync)(commitPath) ? parsed(await (0, import_promises19.readFile)(commitPath, "utf8"), {}) : {};
       const projection = commit.projection_status || {};
-      const info = await (0, import_promises17.stat)(memoryPath);
+      const info = await (0, import_promises19.stat)(memoryPath);
       const counts = Object.fromEntries(["state_deltas", "entity_deltas", "entities_appeared", "scenes"].map((key) => [key, Array.isArray(memory[key]) ? memory[key].length : 0]));
       return {
         chapter,
-        memory_file: (0, import_node_path15.relative)(projectRoot, memoryPath).replaceAll("\\", "/"),
-        commit_file: (0, import_node_fs11.existsSync)(commitPath) ? (0, import_node_path15.relative)(projectRoot, commitPath).replaceAll("\\", "/") : "",
+        memory_file: (0, import_node_path18.relative)(projectRoot, memoryPath).replaceAll("\\", "/"),
+        commit_file: (0, import_node_fs14.existsSync)(commitPath) ? (0, import_node_path18.relative)(projectRoot, commitPath).replaceAll("\\", "/") : "",
         updated_at: info.mtime.toISOString(),
         commit_status: commit.meta?.status || "memory_only",
         projection_status: projection,
@@ -79907,31 +81285,31 @@ async function createApp(options) {
     return { items, logs, total: items.length, log_total: logs.length };
   });
   if (writer) {
-    app.get("/api/writer/capabilities", () => ({ enabled: true, csrf_token: csrf, project_root: projectRoot, workspace_root: (0, import_node_path15.dirname)(projectRoot), orchestration: "pi-agent", agent_sessions: true, workflow_session_links: true }));
+    app.get("/api/writer/capabilities", () => ({ enabled: true, csrf_token: csrf, project_root: projectRoot, workspace_root: (0, import_node_path18.dirname)(projectRoot), orchestration: "pi-agent", agent_sessions: true, workflow_session_links: true }));
     app.post("/api/system/vector-db/repair", async (request, reply) => {
       if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
-      await (0, import_promises17.mkdir)(webnovelDir, { recursive: true });
+      await (0, import_promises19.mkdir)(webnovelDir, { recursive: true });
       const before = await inspectVectorDb();
-      const backupDir = (0, import_node_path15.join)(webnovelDir, "backups");
+      const backupDir = (0, import_node_path18.join)(webnovelDir, "backups");
       let backupPath = "";
       try {
-        if (!(0, import_node_fs11.existsSync)(vectorDbPath) && (0, import_node_fs11.existsSync)(legacyVectorDbPath)) await (0, import_promises17.copyFile)(legacyVectorDbPath, vectorDbPath);
-        if ((0, import_node_fs11.existsSync)(vectorDbPath)) {
-          await (0, import_promises17.mkdir)(backupDir, { recursive: true });
-          backupPath = (0, import_node_path15.join)(backupDir, `vectors.db.repair.${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.bak`);
-          await (0, import_promises17.copyFile)(vectorDbPath, backupPath);
-          if (/not a database|malformed|file is encrypted/i.test(String(before.error || ""))) await (0, import_promises17.writeFile)(vectorDbPath, Buffer.alloc(0));
+        if (!(0, import_node_fs14.existsSync)(vectorDbPath) && (0, import_node_fs14.existsSync)(legacyVectorDbPath)) await (0, import_promises19.copyFile)(legacyVectorDbPath, vectorDbPath);
+        if ((0, import_node_fs14.existsSync)(vectorDbPath)) {
+          await (0, import_promises19.mkdir)(backupDir, { recursive: true });
+          backupPath = (0, import_node_path18.join)(backupDir, `vectors.db.repair.${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.bak`);
+          await (0, import_promises19.copyFile)(vectorDbPath, backupPath);
+          if (/not a database|malformed|file is encrypted/i.test(String(before.error || ""))) await (0, import_promises19.writeFile)(vectorDbPath, Buffer.alloc(0));
         }
         let database;
         try {
           database = new import_node_sqlite10.DatabaseSync(vectorDbPath);
         } catch {
-          if (!backupPath && (0, import_node_fs11.existsSync)(vectorDbPath)) {
-            await (0, import_promises17.mkdir)(backupDir, { recursive: true });
-            backupPath = (0, import_node_path15.join)(backupDir, `vectors.db.corrupt.${Date.now()}.bak`);
-            await (0, import_promises17.copyFile)(vectorDbPath, backupPath);
+          if (!backupPath && (0, import_node_fs14.existsSync)(vectorDbPath)) {
+            await (0, import_promises19.mkdir)(backupDir, { recursive: true });
+            backupPath = (0, import_node_path18.join)(backupDir, `vectors.db.corrupt.${Date.now()}.bak`);
+            await (0, import_promises19.copyFile)(vectorDbPath, backupPath);
           }
-          await (0, import_promises17.writeFile)(vectorDbPath, Buffer.alloc(0));
+          await (0, import_promises19.writeFile)(vectorDbPath, Buffer.alloc(0));
           database = new import_node_sqlite10.DatabaseSync(vectorDbPath);
         }
         try {
@@ -79953,7 +81331,7 @@ async function createApp(options) {
           database.close();
         }
         const result = await inspectVectorDb();
-        return { ok: Boolean(result.valid), before, vector_db: result, backup_path: backupPath ? (0, import_node_path15.relative)(projectRoot, backupPath).replaceAll("\\", "/") : "" };
+        return { ok: Boolean(result.valid), before, vector_db: result, backup_path: backupPath ? (0, import_node_path18.relative)(projectRoot, backupPath).replaceAll("\\", "/") : "" };
       } catch (error51) {
         return reply.code(500).send({ detail: `Vector DB \u4FEE\u590D\u5931\u8D25\uFF1A${error51 instanceof Error ? error51.message : String(error51)}`, backup_path: backupPath });
       }
@@ -79972,11 +81350,11 @@ async function createApp(options) {
         return reply.code(502).send({ detail: `RAG \u91CD\u5EFA\u7D22\u5F15\u5931\u8D25\uFF1A${error51 instanceof Error ? error51.message : String(error51)}` });
       }
     });
-    const characterJobPath = (0, import_node_path15.join)(webnovelDir, "character-rebuild-job.json");
+    const characterJobPath = (0, import_node_path18.join)(webnovelDir, "character-rebuild-job.json");
     const readCharacterJob = async () => {
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
-          return JSON.parse(await (0, import_promises17.readFile)(characterJobPath, "utf8"));
+          return JSON.parse(await (0, import_promises19.readFile)(characterJobPath, "utf8"));
         } catch {
           if (attempt < 2) await new Promise((resolveRetry) => setTimeout(resolveRetry, 5));
         }
@@ -79988,9 +81366,9 @@ async function createApp(options) {
       if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
       const current = await readCharacterJob();
       if (current.status === "running") return reply.code(202).send(current);
-      if (!(0, import_node_fs11.existsSync)(dbPath)) return reply.code(400).send({ detail: "index.db \u4E0D\u5B58\u5728\uFF0C\u8BF7\u5148\u521D\u59CB\u5316\u5C0F\u8BF4\u9879\u76EE" });
+      if (!(0, import_node_fs14.existsSync)(dbPath)) return reply.code(400).send({ detail: "index.db \u4E0D\u5B58\u5728\uFF0C\u8BF7\u5148\u521D\u59CB\u5316\u5C0F\u8BF4\u9879\u76EE" });
       const now = (/* @__PURE__ */ new Date()).toISOString();
-      let job = { id: (0, import_node_crypto9.randomBytes)(12).toString("hex"), status: "running", progress: 2, stage: "\u51C6\u5907\u5206\u6790", logs: [], result: {}, error: "", created_at: now, updated_at: now };
+      let job = { id: (0, import_node_crypto11.randomBytes)(12).toString("hex"), status: "running", progress: 2, stage: "\u51C6\u5907\u5206\u6790", logs: [], result: {}, error: "", created_at: now, updated_at: now };
       let jobWriteTail = Promise.resolve();
       const update = async (stage, progress, detail, status = "running", extra = {}) => {
         const at = (/* @__PURE__ */ new Date()).toISOString();
@@ -79998,7 +81376,7 @@ async function createApp(options) {
         const snapshot = `${JSON.stringify(job, null, 2)}
 `;
         jobWriteTail = jobWriteTail.then(async () => {
-          await (0, import_promises17.writeFile)(characterJobPath, snapshot, "utf8");
+          await (0, import_promises19.writeFile)(characterJobPath, snapshot, "utf8");
         });
         await jobWriteTail;
       };
@@ -80008,11 +81386,11 @@ async function createApp(options) {
           const sourceFiles = [];
           await update("\u626B\u63CF\u9879\u76EE\u6587\u6863", 8, "\u6B63\u5728\u626B\u63CF\u8BBE\u5B9A\u96C6\u3001\u5927\u7EB2\u548C\u6B63\u6587\u4E2D\u7684 Markdown \u6587\u4EF6");
           for (const directoryName of ["\u8BBE\u5B9A\u96C6", "\u5927\u7EB2", "\u6B63\u6587"]) {
-            const directory = (0, import_node_path15.join)(projectRoot, directoryName);
-            if (!(0, import_node_fs11.existsSync)(directory)) continue;
+            const directory = (0, import_node_path18.join)(projectRoot, directoryName);
+            if (!(0, import_node_fs14.existsSync)(directory)) continue;
             const visit = async (currentDirectory) => {
-              for (const entry of await (0, import_promises17.readdir)(currentDirectory, { withFileTypes: true })) {
-                const path = (0, import_node_path15.join)(currentDirectory, entry.name);
+              for (const entry of await (0, import_promises19.readdir)(currentDirectory, { withFileTypes: true })) {
+                const path = (0, import_node_path18.join)(currentDirectory, entry.name);
                 if (entry.isDirectory()) await visit(path);
                 else if (/\.md$/i.test(entry.name)) sourceFiles.push(path);
               }
@@ -80024,11 +81402,11 @@ async function createApp(options) {
           const parts = [];
           let sourceLength = 0;
           for (const path of sourceFiles) {
-            const content = await (0, import_promises17.readFile)(path, "utf8"), remaining = 9e4 - sourceLength;
+            const content = await (0, import_promises19.readFile)(path, "utf8"), remaining = 9e4 - sourceLength;
             if (remaining <= 0) break;
             const value = `
 
-## \u6587\u4EF6\uFF1A${(0, import_node_path15.relative)(projectRoot, path).replaceAll("\\", "/")}
+## \u6587\u4EF6\uFF1A${(0, import_node_path18.relative)(projectRoot, path).replaceAll("\\", "/")}
 ${content.slice(0, remaining)}`;
             parts.push(value);
             sourceLength += value.length;
@@ -80071,7 +81449,7 @@ ${content.slice(0, remaining)}`;
 \u8FD9\u662F\u89D2\u8272\u56FE\u9274\u91CD\u5EFA\u4EFB\u52A1\u3002\u6839\u636E\u4E0B\u5217\u9879\u76EE\u6587\u6863\u62BD\u53D6\u89D2\u8272\u3001\u522B\u540D\u548C\u5173\u7CFB\u3002\u4E0D\u8981\u8C03\u7528\u4EFB\u4F55\u5199\u5165\u5DE5\u5177\uFF0C\u6700\u7EC8\u53EA\u8F93\u51FA\u4E25\u683C JSON\uFF1A{"entities":[{"id":"\u7A33\u5B9A\u7684\u5C0F\u5199\u82F1\u6587\u6216\u62FC\u97F3ID","type":"\u89D2\u8272|\u52BF\u529B|\u5730\u70B9|\u7269\u54C1|\u62DB\u5F0F","canonical_name":"\u540D\u79F0","tier":"\u6838\u5FC3|\u91CD\u8981|\u652F\u7EBF|\u88C5\u9970","desc":"\u7B80\u6D01\u63CF\u8FF0","current":{},"aliases":[],"first_appearance":0,"last_appearance":0,"is_protagonist":false}],"relationships":[{"from_entity":"\u5B9E\u4F53ID","to_entity":"\u5B9E\u4F53ID","type":"\u5173\u7CFB\u7C7B\u578B","description":"\u5173\u7CFB\u8BF4\u660E","chapter":0}]}\u3002\u5FC5\u987B\u62BD\u53D6\u6240\u6709\u6709\u540D\u79F0\u7684\u4E3B\u8981\u89D2\u8272\uFF1B\u5173\u7CFB\u4E24\u7AEF\u5FC5\u987B\u5B58\u5728\u4E8E entities\uFF1B\u4E0D\u8981\u81C6\u9020\u539F\u6587\u4E0D\u5B58\u5728\u7684\u4EBA\u7269\u3002
 
 ${parts.join("")}`;
-          await agent.prompt(session.id, prompt);
+          await agent.promptAndWait(session.id, prompt);
           await terminal;
           const finalSession = await agent.get(session.id);
           const text2 = lastAgentAssistantText(finalSession.messages);
@@ -80083,11 +81461,11 @@ ${parts.join("")}`;
           if (!entities.length) throw new Error("\u6CA1\u6709\u4ECE\u9879\u76EE\u6587\u6863\u4E2D\u8BC6\u522B\u5230\u89D2\u8272\uFF0C\u8BF7\u68C0\u67E5\u8BBE\u5B9A\u96C6\u6216\u6B63\u6587\u5185\u5BB9");
           const ids = new Set(entities.map((item) => String(item.id).trim()));
           const relationships = (payload2.relationships || []).filter((item) => ids.has(String(item.from_entity || "")) && ids.has(String(item.to_entity || "")));
-          const backupDir = (0, import_node_path15.join)(webnovelDir, "backups");
-          await (0, import_promises17.mkdir)(backupDir, { recursive: true });
-          const backupPath = (0, import_node_path15.join)(backupDir, `index.db.characters.${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.bak`);
-          await update("\u5907\u4EFD\u89D2\u8272\u7D22\u5F15", 78, `\u5199\u5165\u524D\u5907\u4EFD index.db\uFF1A${(0, import_node_path15.relative)(projectRoot, backupPath).replaceAll("\\", "/")}`);
-          await (0, import_promises17.copyFile)(dbPath, backupPath);
+          const backupDir = (0, import_node_path18.join)(webnovelDir, "backups");
+          await (0, import_promises19.mkdir)(backupDir, { recursive: true });
+          const backupPath = (0, import_node_path18.join)(backupDir, `index.db.characters.${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.bak`);
+          await update("\u5907\u4EFD\u89D2\u8272\u7D22\u5F15", 78, `\u5199\u5165\u524D\u5907\u4EFD index.db\uFF1A${(0, import_node_path18.relative)(projectRoot, backupPath).replaceAll("\\", "/")}`);
+          await (0, import_promises19.copyFile)(dbPath, backupPath);
           await update("\u5199\u5165\u89D2\u8272\u56FE\u9274", 86, `\u6B63\u5728\u5199\u5165 ${entities.length} \u4E2A\u5B9E\u4F53\u548C ${relationships.length} \u6761\u5173\u7CFB`);
           const database = new import_node_sqlite10.DatabaseSync(dbPath);
           try {
@@ -80114,7 +81492,7 @@ ${parts.join("")}`;
           } finally {
             database.close();
           }
-          const result = { entities: entities.length, characters: entities.filter((item) => String(item.type || "\u89D2\u8272") === "\u89D2\u8272").length, relationships: relationships.length, files: sourceFiles.length, backup_path: (0, import_node_path15.relative)(projectRoot, backupPath).replaceAll("\\", "/"), agent_session_id: session.id, agent_model: `${finalSession.model_provider}/${finalSession.model_id}` };
+          const result = { entities: entities.length, characters: entities.filter((item) => String(item.type || "\u89D2\u8272") === "\u89D2\u8272").length, relationships: relationships.length, files: sourceFiles.length, backup_path: (0, import_node_path18.relative)(projectRoot, backupPath).replaceAll("\\", "/"), agent_session_id: session.id, agent_model: `${finalSession.model_provider}/${finalSession.model_id}` };
           await update("\u5206\u6790\u5B8C\u6210", 100, `${result.characters} \u4E2A\u89D2\u8272\uFF0C${result.relationships} \u6761\u5173\u7CFB`, "completed", { result });
         } catch (error51) {
           const detail = error51 instanceof Error ? error51.message : String(error51);
@@ -80128,20 +81506,20 @@ ${parts.join("")}`;
       const body = request.body;
       const requested = String(body.path || "").trim().replaceAll("\\", "/");
       if (!requested || !/\.(?:md|markdown|txt|json|ya?ml)$/i.test(requested)) throw app.httpErrors.badRequest("\u53EA\u652F\u6301\u7F16\u8F91 Markdown\u3001TXT\u3001JSON \u6216 YAML \u6587\u6863");
-      const target = (0, import_node_path15.resolve)(projectRoot, requested);
-      if (target === projectRoot || !target.startsWith(`${projectRoot}${import_node_path15.sep}`) || requested.split("/").some((part) => part.startsWith("."))) throw app.httpErrors.forbidden("\u6587\u4EF6\u8DEF\u5F84\u8D8A\u754C\u6216\u5C5E\u4E8E\u7CFB\u7EDF\u4FDD\u7559\u76EE\u5F55");
-      const info = await (0, import_promises17.stat)(target).catch(() => void 0);
+      const target = (0, import_node_path18.resolve)(projectRoot, requested);
+      if (target === projectRoot || !target.startsWith(`${projectRoot}${import_node_path18.sep}`) || requested.split("/").some((part) => part.startsWith("."))) throw app.httpErrors.forbidden("\u6587\u4EF6\u8DEF\u5F84\u8D8A\u754C\u6216\u5C5E\u4E8E\u7CFB\u7EDF\u4FDD\u7559\u76EE\u5F55");
+      const info = await (0, import_promises19.stat)(target).catch(() => void 0);
       if (!info?.isFile() || info.size > 2e6) throw app.httpErrors.badRequest("\u6587\u4EF6\u4E0D\u5B58\u5728\u6216\u8D85\u8FC7 2 MB");
-      const current = await (0, import_promises17.readFile)(target, "utf8");
-      const currentHash = (0, import_node_crypto9.createHash)("sha256").update(current).digest("hex");
+      const current = await (0, import_promises19.readFile)(target, "utf8");
+      const currentHash = (0, import_node_crypto11.createHash)("sha256").update(current).digest("hex");
       if (body.base_hash && String(body.base_hash) !== currentHash) throw app.httpErrors.conflict("\u6587\u4EF6\u5DF2\u88AB\u5176\u4ED6\u4EFB\u52A1\u4FEE\u6539\uFF0C\u8BF7\u91CD\u65B0\u8F7D\u5165\u540E\u518D\u4FDD\u5B58");
       const content = String(body.content ?? "");
       if (Buffer.byteLength(content, "utf8") > 2e6) throw app.httpErrors.badRequest("\u6587\u4EF6\u5185\u5BB9\u4E0D\u80FD\u8D85\u8FC7 2 MB");
-      await (0, import_promises17.writeFile)(target, content, "utf8");
-      return { path: requested, content_hash: (0, import_node_crypto9.createHash)("sha256").update(content).digest("hex"), saved: true };
+      await (0, import_promises19.writeFile)(target, content, "utf8");
+      return { path: requested, content_hash: (0, import_node_crypto11.createHash)("sha256").update(content).digest("hex"), saved: true };
     });
     const writerSettings = async () => {
-      const stored = writer.settings();
+      const stored = { ...writer.settings(), ...await sharedRagSettings.get() };
       const modelPriority = (target, fallback) => {
         const value = stored[`${target}_model_priority`];
         const values = Array.isArray(value) ? value : [];
@@ -80168,7 +81546,9 @@ ${parts.join("")}`;
         rerank_uses_embedding_key: Boolean(stored.rerank_uses_embedding_key),
         api_key_present: Boolean(await secretStore.get("deepseek")),
         embedding_api_key_present: Boolean(await secretStore.get("embedding")),
-        rerank_api_key_present: Boolean(stored.rerank_uses_embedding_key ? await secretStore.get("embedding") : await secretStore.get("rerank"))
+        rerank_api_key_present: Boolean(stored.rerank_uses_embedding_key ? await secretStore.get("embedding") : await secretStore.get("rerank")),
+        rag_settings_scope: "workspace",
+        rag_settings_path: (0, import_node_path18.relative)(workspaceRoot, sharedRagSettings.path).replaceAll("\\", "/")
       };
     };
     app.get("/api/writer/settings", writerSettings);
@@ -80189,6 +81569,9 @@ ${parts.join("")}`;
           if (provider) await agentBackend?.setApiKey?.(provider, value);
         }
       }
+      const ragChanges = pickRagSettings(body);
+      for (const key of RAG_SETTING_KEYS) delete body[key];
+      if (Object.keys(ragChanges).length) await sharedRagSettings.save(ragChanges);
       writer.saveSettings(body);
       return writerSettings();
     });
@@ -80252,13 +81635,13 @@ ${parts.join("")}`;
         const model = models[index], startedAt = Date.now(), createdAt = (/* @__PURE__ */ new Date()).toISOString();
         try {
           const result = await testRagConnection(target, { provider, baseUrl, model }, key, options.fetchImpl || globalThis.fetch);
-          await (0, import_promises17.appendFile)((0, import_node_path15.join)(webnovelDir, "rag-process-log.jsonl"), `${JSON.stringify({ id: `${Date.now()}-${target}-${index}`, phase: "priority_route", target, status: "success", attempt: index + 1, priority: index + 1, provider, model, endpoint: baseUrl, latency_ms: Date.now() - startedAt, result, created_at: createdAt })}
+          await (0, import_promises19.appendFile)((0, import_node_path18.join)(webnovelDir, "rag-process-log.jsonl"), `${JSON.stringify({ id: `${Date.now()}-${target}-${index}`, phase: "priority_route", target, status: "success", attempt: index + 1, priority: index + 1, provider, model, endpoint: baseUrl, latency_ms: Date.now() - startedAt, result, created_at: createdAt })}
 `, "utf8");
           return { ...result, automatic, selected_model: model, attempts: index + 1, priority_order: models };
         } catch (error51) {
           const detail = error51 instanceof Error ? error51.message : String(error51);
           errors.push(`${model}: ${detail}`);
-          await (0, import_promises17.appendFile)((0, import_node_path15.join)(webnovelDir, "rag-process-log.jsonl"), `${JSON.stringify({ id: `${Date.now()}-${target}-${index}`, phase: "priority_route", target, status: "failed", attempt: index + 1, priority: index + 1, provider, model, endpoint: baseUrl, latency_ms: Date.now() - startedAt, detail, created_at: createdAt })}
+          await (0, import_promises19.appendFile)((0, import_node_path18.join)(webnovelDir, "rag-process-log.jsonl"), `${JSON.stringify({ id: `${Date.now()}-${target}-${index}`, phase: "priority_route", target, status: "failed", attempt: index + 1, priority: index + 1, provider, model, endpoint: baseUrl, latency_ms: Date.now() - startedAt, detail, created_at: createdAt })}
 `, "utf8");
         }
       }
@@ -80266,7 +81649,7 @@ ${parts.join("")}`;
     });
     app.get("/api/writer/chapters", async () => {
       const indexed = [];
-      if ((0, import_node_fs11.existsSync)(dbPath)) {
+      if ((0, import_node_fs14.existsSync)(dbPath)) {
         const database = openReadonly(dbPath);
         try {
           indexed.push(...all(database, "SELECT * FROM chapters ORDER BY chapter ASC"));
@@ -80279,64 +81662,283 @@ ${parts.join("")}`;
       const chapters = /* @__PURE__ */ new Map();
       for (const item of manuscripts) chapters.set(item.chapter, { ...item, word_count: 0, summary: "", source: "manuscript" });
       for (const item of indexed) chapters.set(Number(item.chapter), { ...chapters.get(Number(item.chapter)), ...item, source: "manuscript" });
-      for (const item of drafts) chapters.set(item.chapter, { chapter: item.chapter, title: `\u7B2C${item.chapter}\u7AE0`, location: "", summary: "", source: "draft", ...chapters.get(item.chapter), has_draft: true, revision: item.revision, draft_word_count: item.word_count, updated_at: item.updated_at });
+      for (const item of drafts) {
+        const draft = writer.draft(projectRoot, item.chapter);
+        const indexedLocation = String(chapters.get(item.chapter)?.location || "");
+        const scannedLocation = manuscripts.find((entry) => entry.chapter === item.chapter)?.location || "";
+        let manuscriptContent = "";
+        for (const location of [...new Set([indexedLocation, scannedLocation].filter(Boolean))]) {
+          const target = (0, import_node_path18.resolve)(projectRoot, location);
+          if (target !== projectRoot && target.startsWith(`${projectRoot}${import_node_path18.sep}`) && (0, import_node_fs14.existsSync)(target)) {
+            manuscriptContent = await (0, import_promises19.readFile)(target, "utf8");
+            break;
+          }
+        }
+        const normalizeText = (value) => value.replaceAll("\r\n", "\n").trimEnd();
+        const hasUnfinalizedDraft = Boolean(draft.content.trim()) && (!manuscriptContent || normalizeText(draft.content) !== normalizeText(manuscriptContent));
+        chapters.set(item.chapter, {
+          chapter: item.chapter,
+          title: `\u7B2C${item.chapter}\u7AE0`,
+          location: "",
+          summary: "",
+          source: "draft",
+          ...chapters.get(item.chapter),
+          has_draft: true,
+          has_manuscript: Boolean(manuscriptContent),
+          has_unfinalized_draft: hasUnfinalizedDraft,
+          revision: item.revision,
+          draft_word_count: item.word_count,
+          updated_at: item.updated_at
+        });
+      }
+      for (const item of chapters.values()) {
+        if (item.has_unfinalized_draft === void 0) item.has_unfinalized_draft = false;
+        if (item.has_manuscript === void 0) item.has_manuscript = item.source === "manuscript";
+      }
       return [...chapters.values()].sort((left, right) => Number(left.chapter) - Number(right.chapter));
     });
     app.get("/api/writer/drafts/:chapter", async (request) => {
       const chapter = Number(request.params.chapter);
       const draft = writer.draft(projectRoot, chapter);
-      if (draft.revision || draft.content) return { ...draft, source: "draft" };
+      const hasOutline = workflowService.hasChapterOutline(chapter);
+      const latestWrittenChapter = workflowService.latestWrittenChapter();
+      const sequence = { latest_written_chapter: latestWrittenChapter, next_writable_chapter: latestWrittenChapter + 1 };
+      if (draft.revision || draft.content) return { ...draft, source: "draft", has_outline: hasOutline, ...sequence };
       const manuscript = await chapterSource(chapter);
-      if (!manuscript) return { ...draft, source: "empty" };
-      return { ...draft, content: manuscript.content, sha256: (0, import_node_crypto9.createHash)("sha256").update(manuscript.content).digest("hex"), source: "manuscript", location: manuscript.location };
+      if (!manuscript) return { ...draft, source: "empty", has_outline: hasOutline, ...sequence };
+      return { ...draft, content: manuscript.content, sha256: (0, import_node_crypto11.createHash)("sha256").update(manuscript.content).digest("hex"), source: "manuscript", location: manuscript.location, has_outline: hasOutline, ...sequence };
+    });
+    app.get("/api/writer/drafts/:chapter/finalize-preview", async (request) => {
+      const chapter = Number(request.params.chapter);
+      if (!Number.isInteger(chapter) || chapter < 1) throw app.httpErrors.badRequest("\u65E0\u6548\u7684\u7AE0\u8282\u53F7");
+      const draft = writer.draft(projectRoot, chapter);
+      if (!draft.revision || !draft.content) throw app.httpErrors.conflict("\u5F53\u524D\u7AE0\u8282\u6CA1\u6709\u53EF\u5B9A\u7A3F\u7684\u5DF2\u4FDD\u5B58\u8349\u7A3F");
+      const manuscript = await chapterSource(chapter);
+      const beforeContent = manuscript?.content || "";
+      return {
+        chapter,
+        revision: draft.revision,
+        review_current: Boolean(draft.reviewed_sha256 && draft.reviewed_sha256 === draft.sha256),
+        review_blocking_count: draft.reviewed_sha256 === draft.sha256 ? Number(draft.review.blocking_count || 0) : 0,
+        location: manuscript?.location || `\u6B63\u6587/\u7B2C${String(chapter).padStart(3, "0")}\u7AE0.md`,
+        before: { exists: Boolean(manuscript), content: beforeContent, sha256: manuscript ? (0, import_node_crypto11.createHash)("sha256").update(beforeContent).digest("hex") : null },
+        after: { content: draft.content, sha256: draft.sha256 }
+      };
     });
     app.put("/api/writer/drafts/:chapter", (request) => {
       if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
       const body = request.body;
       return writer.saveDraft(projectRoot, Number(request.params.chapter), body.content, body.base_revision);
     });
-    app.post("/api/writer/drafts/:chapter/finalize", async (request) => {
+    app.delete("/api/writer/drafts/:chapter", async (request) => {
       if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
-      const chapter = Number(request.params.chapter), expectedRevision = Number(request.body.expected_revision);
+      const chapter = Number(request.params.chapter);
+      if (!Number.isInteger(chapter) || chapter < 1) throw app.httpErrors.badRequest("\u65E0\u6548\u7684\u7AE0\u8282\u53F7");
+      const running = writer.workflows(projectRoot, 200).find((item) => {
+        const workflowRequest = item.request;
+        return Number(workflowRequest?.chapter || 0) === chapter && ["queued", "running"].includes(String(item.status || ""));
+      });
+      if (running) throw app.httpErrors.conflict(`\u7B2C ${chapter} \u7AE0\u4ECD\u6709 Agent \u4EFB\u52A1\u6B63\u5728\u5904\u7406\uFF0C\u8BF7\u7B49\u5F85\u4EFB\u52A1\u7ED3\u675F\u6216\u5148\u4E2D\u6B62\u4EFB\u52A1`);
+      const draft = writer.draft(projectRoot, chapter);
+      const manuscript = await chapterSource(chapter);
+      if (!draft.revision && !draft.content && !manuscript) throw app.httpErrors.notFound(`\u7B2C ${chapter} \u7AE0\u6CA1\u6709\u53EF\u5220\u9664\u7684\u6B63\u6587`);
+      const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
+      const backupDirectory = (0, import_node_path18.join)(webnovelDir, "backups", `chapter-delete-${String(chapter).padStart(4, "0")}-${stamp}`);
+      await (0, import_promises19.mkdir)(backupDirectory, { recursive: true });
+      let indexedChapter;
+      if ((0, import_node_fs14.existsSync)(dbPath)) {
+        const database = new import_node_sqlite10.DatabaseSync(dbPath);
+        try {
+          indexedChapter = database.prepare("SELECT * FROM chapters WHERE chapter=?").get(chapter);
+          await (0, import_promises19.copyFile)(dbPath, (0, import_node_path18.join)(backupDirectory, "index.db.bak"));
+        } finally {
+          database.close();
+        }
+      }
+      await (0, import_promises19.writeFile)((0, import_node_path18.join)(backupDirectory, "chapter-backup.json"), `${JSON.stringify({
+        chapter,
+        project_root: projectRoot,
+        deleted_at: (/* @__PURE__ */ new Date()).toISOString(),
+        draft,
+        manuscript_location: manuscript?.location || "",
+        indexed_chapter: indexedChapter || null
+      }, null, 2)}
+`, "utf8");
+      if (manuscript) {
+        const sourcePath = (0, import_node_path18.resolve)(projectRoot, manuscript.location);
+        const backupPath = (0, import_node_path18.join)(backupDirectory, `manuscript${sourcePath.slice(sourcePath.lastIndexOf(".")) || ".md"}`);
+        await (0, import_promises19.copyFile)(sourcePath, backupPath);
+        await (0, import_promises19.unlink)(sourcePath);
+      }
+      const draftDeleted = writer.deleteDraft(projectRoot, chapter);
+      if ((0, import_node_fs14.existsSync)(dbPath)) {
+        const database = new import_node_sqlite10.DatabaseSync(dbPath);
+        try {
+          database.prepare("DELETE FROM chapters WHERE chapter=?").run(chapter);
+        } finally {
+          database.close();
+        }
+      }
+      const deletion = {
+        deleted: true,
+        chapter,
+        draft_deleted: draftDeleted,
+        manuscript_deleted: Boolean(manuscript),
+        backup_path: (0, import_node_path18.relative)(projectRoot, backupDirectory).replaceAll("\\", "/")
+      };
+      return deletion;
+    });
+    app.post("/api/writer/drafts/:chapter/finalize", async (request, reply) => {
+      if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
+      const body = request.body || {};
+      const chapter = Number(request.params.chapter), expectedRevision = Number(body.expected_revision);
       const draft = writer.draft(projectRoot, chapter);
       if (draft.revision !== expectedRevision) throw app.httpErrors.conflict(`\u8349\u7A3F\u7248\u672C\u51B2\u7A81\uFF1A\u5F53\u524D revision=${draft.revision}`);
-      if (draft.reviewed_sha256 !== draft.sha256) throw app.httpErrors.conflict("\u5F53\u524D\u8349\u7A3F\u5C1A\u672A\u5BA1\u67E5\u6216\u5BA1\u67E5\u5DF2\u7ECF\u5931\u6548");
+      if (Object.prototype.hasOwnProperty.call(body, "expected_manuscript_sha256")) {
+        const manuscript = await chapterSource(chapter);
+        const currentSha256 = manuscript ? (0, import_node_crypto11.createHash)("sha256").update(manuscript.content).digest("hex") : null;
+        const expectedSha256 = body.expected_manuscript_sha256 === null ? null : String(body.expected_manuscript_sha256 || "");
+        if (currentSha256 !== expectedSha256) throw app.httpErrors.conflict("\u9884\u89C8\u540E\u6B63\u6587\u5DF2\u88AB\u5176\u4ED6\u4EFB\u52A1\u4FEE\u6539\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5DEE\u5F02\u9884\u89C8");
+      }
       await memoryRuntime.log("finalize_analysis_started", "running", chapter, `\u5F00\u59CB\u901A\u8FC7 Pi Agent \u63D0\u53D6\u7B2C ${chapter} \u7AE0\u5B9A\u7A3F\u8BB0\u5FC6`);
-      const settings2 = writer.settings(), preferredProvider = String(settings2.agent_model_provider || ""), preferredModel = String(settings2.agent_model_id || "");
-      const thinking = THINKING_LEVELS.includes(settings2.agent_thinking_level) ? settings2.agent_thinking_level : "high";
-      const reusable = agent.list(200).find((item) => item.title === `\u6B63\u6587\u521B\u4F5C\xB7\u7B2C${chapter}\u7AE0` && item.status !== "running");
-      const session = reusable ? await agent.get(reusable.id) : await agent.create({ mode: "agent", title: `\u6B63\u6587\u521B\u4F5C\xB7\u7B2C${chapter}\u7AE0`, thinkingLevel: thinking, ...preferredProvider && preferredModel ? { model: { provider: preferredProvider, modelId: preferredModel } } : {} });
-      let started = false;
-      const terminal = new Promise((resolveRun, rejectRun) => {
-        const unsubscribe = agent.subscribe(session.id, (event) => {
-          if (event.type === "run.started") started = true;
-          if (started && event.type === "run.completed") {
-            unsubscribe();
-            resolveRun();
-          }
-          if (started && event.type === "run.failed") {
-            unsubscribe();
-            rejectRun(new Error(String(event.data.error || "Pi Agent \u5B9A\u7A3F\u5206\u6790\u5931\u8D25")));
-          }
+      let approval;
+      if (body.approval_id) {
+        approval = writer.approval(String(body.approval_id));
+        if (!approval || approval.project_root !== projectRoot || approval.operation !== "draft.finalize" || approval.status !== "pending" || Number(approval.payload.chapter) !== chapter) {
+          throw new AgentError("agent_approval_used", "\u539F\u5B9A\u7A3F\u63D0\u6848\u4E0D\u5B58\u5728\u3001\u5DF2\u5904\u7406\u6216\u4E0D\u5C5E\u4E8E\u5F53\u524D\u7AE0\u8282\uFF0C\u8BF7\u91CD\u65B0\u53D1\u8D77\u5B9A\u7A3F", 409);
+        }
+      } else {
+        approval = writer.approvals(projectRoot, "pending").find((item) => item.operation === "draft.finalize" && Number(item.payload.chapter) === chapter && Number(item.payload.expected_revision) === expectedRevision && (!item.payload.sha256 || item.payload.sha256 === draft.sha256));
+      }
+      if (!approval) {
+        const settings2 = writer.settings(), preferredProvider = String(settings2.agent_model_provider || ""), preferredModel = String(settings2.agent_model_id || "");
+        const thinking = THINKING_LEVELS.includes(settings2.agent_thinking_level) ? settings2.agent_thinking_level : "high";
+        const reusable = agent.list(200).find((item) => item.title === `\u6B63\u6587\u521B\u4F5C\xB7\u7B2C${chapter}\u7AE0` && item.status !== "running");
+        const session = reusable ? await agent.get(reusable.id) : await agent.create({ mode: "agent", title: `\u6B63\u6587\u521B\u4F5C\xB7\u7B2C${chapter}\u7AE0`, thinkingLevel: thinking, ...preferredProvider && preferredModel ? { model: { provider: preferredProvider, modelId: preferredModel } } : {} });
+        let started = false;
+        const terminal = new Promise((resolveRun, rejectRun) => {
+          const unsubscribe = agent.subscribe(session.id, (event) => {
+            if (event.type === "run.started") started = true;
+            if (started && event.type === "run.completed") {
+              unsubscribe();
+              resolveRun();
+            }
+            if (started && event.type === "run.failed") {
+              unsubscribe();
+              rejectRun(new Error(String(event.data.error || "Pi Agent \u5B9A\u7A3F\u5206\u6790\u5931\u8D25")));
+            }
+          });
         });
-      });
-      await agent.prompt(session.id, `\u8FD9\u662F\u7B2C${chapter}\u7AE0\u5B9A\u7A3F\u524D\u8BB0\u5FC6\u63D0\u53D6\u4EFB\u52A1\u3002\u5FC5\u987B\u5148\u8C03\u7528 story_context \u8BFB\u53D6\u6B63\u6587\u3001\u6700\u8FD1\u7AE0\u8282\u8BB0\u5FC6\u548C\u89D2\u8272\u5173\u7CFB\uFF0C\u518D\u8C03\u7528 story_search \u68C0\u7D22\u672C\u7AE0\u6D89\u53CA\u7684\u4EBA\u7269\u3001\u51B2\u7A81\u4E0E\u4F0F\u7B14\u3002\u968F\u540E\u5206\u6790\u672C\u7AE0\u5E76\u8C03\u7528 story_propose_commit\uFF0Cchapter=${chapter}\uFF0Cexpected_revision=${expectedRevision}\u3002artifacts \u5FC5\u987B\u5B8C\u6574\u63D0\u4F9B planned_nodes\u3001covered_nodes\u3001missed_nodes\u3001extra_nodes\u3001pending_disambiguation\u3001accepted_events\u3001state_deltas\u3001entity_deltas\u3001entities_appeared\u3001scenes\u3001chapter_meta\u3001dominant_strand\u3001summary_text\uFF1B\u7528 open_loop_created/open_loop_closed \u8868\u793A\u4F0F\u7B14\u53D8\u5316\uFF1Bchapter_meta \u63D0\u4F9B hook_type\u3001hook_strength\uFF08weak|medium|strong\uFF09\u3001coolpoint_patterns\u3001micropayoffs\u3001hard_violations\u3001soft_suggestions\u3001is_transition\u3001override_count\u3001debt_balance\u3002\u4E0D\u8981\u76F4\u63A5\u4FEE\u6539\u6B63\u6587\u3002`);
-      await terminal;
-      const approval = writer.approvals(projectRoot, "pending").find((item) => item.session_id === session.id && item.operation === "draft.finalize" && Number(item.payload.chapter) === chapter);
-      if (!approval) throw app.httpErrors.badGateway("Pi Agent \u672A\u751F\u6210\u5B9A\u7A3F\u63D0\u6848\uFF0C\u8BF7\u8FDB\u5165\u672C\u7AE0 Agent \u4F1A\u8BDD\u67E5\u770B\u539F\u56E0");
-      await memoryRuntime.log("finalize_analysis_completed", "success", chapter, `\u5B9A\u7A3F\u8BB0\u5FC6\u63D0\u53D6\u5B8C\u6210\uFF0C\u51C6\u5907\u6267\u884C\u7EDF\u4E00\u6295\u5F71`, { agent_session_id: session.id, approval_id: approval.id });
-      const result = await executeApproval(approval, writer, {
+        await agent.promptAndWait(session.id, `\u8FD9\u662F\u7B2C${chapter}\u7AE0\u5B9A\u7A3F\u524D\u8BB0\u5FC6\u63D0\u53D6\u4EFB\u52A1\u3002\u6DF1\u5EA6\u5BA1\u67E5\u662F\u63A8\u8350\u6B65\u9AA4\u800C\u975E\u5B9A\u7A3F\u524D\u7F6E\u6761\u4EF6\uFF1B\u5F53\u524D\u5BA1\u67E5\u72B6\u6001=${draft.reviewed_sha256 === draft.sha256 ? "\u6709\u6548" : "\u672A\u5BA1\u67E5\u6216\u5DF2\u8FC7\u671F"}\u3002\u5FC5\u987B\u5148\u8C03\u7528 story_context \u8BFB\u53D6\u6B63\u6587\u3001\u6700\u8FD1\u7AE0\u8282\u8BB0\u5FC6\u548C\u89D2\u8272\u5173\u7CFB\uFF0C\u518D\u8C03\u7528 story_search \u68C0\u7D22\u672C\u7AE0\u6D89\u53CA\u7684\u4EBA\u7269\u3001\u51B2\u7A81\u4E0E\u4F0F\u7B14\u3002\u968F\u540E\u5206\u6790\u672C\u7AE0\u5E76\u8C03\u7528 story_propose_commit\uFF0Cchapter=${chapter}\uFF0Cexpected_revision=${expectedRevision}\u3002artifacts \u5FC5\u987B\u5B8C\u6574\u63D0\u4F9B planned_nodes\u3001covered_nodes\u3001missed_nodes\u3001extra_nodes\u3001pending_disambiguation\u3001accepted_events\u3001state_deltas\u3001entity_deltas\u3001entities_appeared\u3001scenes\u3001chapter_meta\u3001dominant_strand\u3001summary_text\uFF1B\u7528 open_loop_created/open_loop_closed \u8868\u793A\u4F0F\u7B14\u53D8\u5316\uFF1Bchapter_meta \u63D0\u4F9B hook_type\u3001hook_strength\uFF08weak|medium|strong\uFF09\u3001coolpoint_patterns\u3001micropayoffs\u3001hard_violations\u3001soft_suggestions\u3001is_transition\u3001override_count\u3001debt_balance\u3002\u82E5\u5B58\u5728 missed_nodes\uFF0Cchapter_meta \u8FD8\u5FC5\u987B\u63D0\u4F9B missed_node_recommendation={"action":"revise_current|accept_deviation|defer_next_chapter","reason":"\u63A8\u8350\u7406\u7531"}\u3002\u82E5\u5B58\u5728\u5B9E\u4F53\u6B67\u4E49\uFF0Cpending_disambiguation \u7684\u6BCF\u4E00\u9879\u5FC5\u987B\u63D0\u4F9B {"mention":"\u539F\u6587\u79F0\u547C","entity_type":"\u4EBA\u7269|\u7EC4\u7EC7|\u5730\u70B9|\u7269\u54C1|\u5176\u4ED6","context":"\u51FA\u73B0\u4F4D\u7F6E\u53CA\u4E0A\u4E0B\u6587\u6458\u8981","reason":"\u4E3A\u4EC0\u4E48\u65E0\u6CD5\u552F\u4E00\u8BC6\u522B","candidates":[{"id":"\u5DF2\u6709\u5B9E\u4F53ID","name":"\u5B9E\u4F53\u540D","type":"\u7C7B\u578B","evidence":"\u652F\u6301\u5173\u8054\u7684\u4F9D\u636E"}],"recommendation":{"action":"link_existing|create_new|ignore","candidate_id":"\u63A8\u8350\u5019\u9009ID\u6216\u7A7A","reason":"Agent\u63A8\u8350\u7406\u7531"}}\uFF1B\u4E0D\u5F97\u53EA\u8FD4\u56DE\u5B9E\u4F53\u540D\u79F0\u6216\u7A7A\u6CDB\u8BF4\u660E\u3002\u6240\u6709\u5267\u60C5\u4E0E\u5B9E\u4F53\u51B3\u5B9A\u90FD\u7531\u4F5C\u8005\u6700\u7EC8\u9009\u62E9\u3002\u4E0D\u8981\u76F4\u63A5\u4FEE\u6539\u6B63\u6587\u3002`, { approvalPassthrough: true });
+        await terminal;
+        approval = writer.approvals(projectRoot).find((item) => item.session_id === session.id && item.operation === "draft.finalize" && Number(item.payload.chapter) === chapter && Number(item.payload.expected_revision) === expectedRevision);
+        if (!approval) throw app.httpErrors.badGateway("Pi Agent \u672A\u751F\u6210\u5B9A\u7A3F\u63D0\u6848\uFF0C\u8BF7\u8FDB\u5165\u672C\u7AE0 Agent \u4F1A\u8BDD\u67E5\u770B\u539F\u56E0");
+      }
+      if (approval.status === "approved") return { ...approval.result, agent_session_id: approval.session_id };
+      if (approval.status === "rejected") throw new AgentError("agent_approval_used", "\u672C\u6B21\u5B9A\u7A3F\u5BA1\u6279\u5DF2\u88AB\u62D2\u7EDD", 409);
+      const artifacts = approval.payload.artifacts && typeof approval.payload.artifacts === "object" ? approval.payload.artifacts : {};
+      const missedNodes = Array.isArray(artifacts.missed_nodes) ? artifacts.missed_nodes : [];
+      const chapterMeta = artifacts.chapter_meta && typeof artifacts.chapter_meta === "object" && !Array.isArray(artifacts.chapter_meta) ? artifacts.chapter_meta : {};
+      const agentRecommendation = chapterMeta.missed_node_recommendation && typeof chapterMeta.missed_node_recommendation === "object" ? chapterMeta.missed_node_recommendation : {};
+      const allowedResolutions = /* @__PURE__ */ new Set(["accept_deviation", "defer_next_chapter"]);
+      const selectedResolution = String(body.missed_node_resolution || "");
+      if (missedNodes.length && !allowedResolutions.has(selectedResolution)) {
+        const fallbackAction = Array.isArray(artifacts.extra_nodes) && artifacts.extra_nodes.length ? "accept_deviation" : "revise_current";
+        const recommendedAction = ["revise_current", "accept_deviation", "defer_next_chapter"].includes(String(agentRecommendation.action)) ? String(agentRecommendation.action) : fallbackAction;
+        return reply.code(409).send({
+          error: "finalize_unfulfilled_nodes",
+          detail: `\u7B2C ${chapter} \u7AE0\u5B58\u5728 ${missedNodes.length} \u4E2A\u672A\u5C65\u7EA6\u8282\u70B9\uFF0C\u8BF7\u9009\u62E9\u5904\u7406\u65B9\u5F0F`,
+          reason: "Pi Agent \u5BF9\u7167\u5F53\u524D\u7AE0\u7EB2\u540E\u53D1\u73B0\u6B63\u6587\u6CA1\u6709\u8986\u76D6\u4EE5\u4E0B\u8BA1\u5212\u8282\u70B9\u3002\u5BA1\u67E5\u53EF\u4EE5\u901A\u8FC7\uFF0C\u4F46\u5B9A\u7A3F\u524D\u4ECD\u9700\u8981\u4F5C\u8005\u660E\u786E\u51B3\u5B9A\u662F\u8865\u5199\u3001\u63A5\u53D7\u504F\u79BB\u8FD8\u662F\u5EF6\u540E\u8865\u4F4D\u3002",
+          chapter,
+          approval_id: approval.id,
+          agent_session_id: approval.session_id,
+          expected_revision: expectedRevision,
+          expected_manuscript_sha256: Object.prototype.hasOwnProperty.call(body, "expected_manuscript_sha256") ? body.expected_manuscript_sha256 : null,
+          missed_nodes: missedNodes,
+          extra_nodes: Array.isArray(artifacts.extra_nodes) ? artifacts.extra_nodes : [],
+          ai_recommendation: { action: recommendedAction, reason: String(agentRecommendation.reason || (fallbackAction === "accept_deviation" ? "\u6B63\u6587\u5DF2\u6709\u66F4\u5F3A\u7684\u66FF\u4EE3\u8282\u70B9\uFF0C\u53EF\u767B\u8BB0\u4E3A\u5408\u7406\u504F\u79BB\u540E\u5B9A\u7A3F\u3002" : "\u6B63\u6587\u6CA1\u6709\u660E\u786E\u66FF\u4EE3\u8282\u70B9\uFF0C\u5EFA\u8BAE\u5148\u8865\u5199\u672C\u7AE0\u3002")) },
+          choices: [
+            { action: "revise_current", label: "\u8BA9 Agent \u8865\u5199\u672C\u7AE0", effect: "\u6253\u5F00\u539F\u4F1A\u8BDD\u5E76\u9884\u586B\u672A\u5C65\u7EA6\u8282\u70B9\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001\u6216\u5B9A\u7A3F" },
+            { action: "accept_deviation", label: "\u63A5\u53D7\u5408\u7406\u504F\u79BB\u5E76\u5B9A\u7A3F", effect: "\u8BB0\u5F55\u4F5C\u8005\u63A5\u53D7\u504F\u79BB\uFF0C\u4FDD\u7559\u539F\u8282\u70B9\u4E0E\u66FF\u4EE3\u8282\u70B9\u5BA1\u8BA1\u8BB0\u5F55\u540E\u7EE7\u7EED\u5B9A\u7A3F" },
+            { action: "defer_next_chapter", label: "\u5EF6\u540E\u5230\u4E0B\u4E00\u7AE0\u8865\u4F4D\u5E76\u5B9A\u7A3F", effect: "\u8BB0\u5F55\u4E0B\u4E00\u7AE0\u8865\u4F4D\u51B3\u5B9A\u540E\u7EE7\u7EED\u5B9A\u7A3F" }
+          ],
+          disambiguation_resolutions: Array.isArray(body.disambiguation_resolutions) ? body.disambiguation_resolutions : []
+        });
+      }
+      const pendingDisambiguation = Array.isArray(artifacts.pending_disambiguation) ? artifacts.pending_disambiguation : [];
+      const submittedDisambiguation = Array.isArray(body.disambiguation_resolutions) ? body.disambiguation_resolutions : [];
+      const allowedDisambiguationActions = /* @__PURE__ */ new Set(["link_existing", "create_new", "ignore", "custom"]);
+      const validDisambiguation = pendingDisambiguation.length > 0 && submittedDisambiguation.length === pendingDisambiguation.length && submittedDisambiguation.every((item, index) => Number(item.index) === index && allowedDisambiguationActions.has(String(item.action)) && (String(item.action) !== "custom" || Boolean(String(item.reason || "").trim())));
+      if (pendingDisambiguation.length && !validDisambiguation) {
+        const ambiguities = pendingDisambiguation.map((raw, index) => {
+          const item = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : { mention: String(raw) };
+          const candidateSource = Array.isArray(item.candidates) ? item.candidates : Array.isArray(item.options) ? item.options : [];
+          const candidates = candidateSource.map((rawCandidate, candidateIndex) => {
+            const candidate = rawCandidate && typeof rawCandidate === "object" && !Array.isArray(rawCandidate) ? rawCandidate : { name: String(rawCandidate) };
+            return {
+              id: String(candidate.id || candidate.entity_id || `candidate-${candidateIndex + 1}`),
+              name: String(candidate.name || candidate.entity_name || candidate.label || `\u5019\u9009\u5B9E\u4F53 ${candidateIndex + 1}`),
+              type: String(candidate.type || candidate.entity_type || item.entity_type || "\u672A\u6807\u6CE8"),
+              evidence: String(candidate.evidence || candidate.reason || "Agent \u672A\u63D0\u4F9B\u5019\u9009\u4F9D\u636E")
+            };
+          });
+          const recommendationSource = item.recommendation && typeof item.recommendation === "object" && !Array.isArray(item.recommendation) ? item.recommendation : {};
+          const recommendedAction = allowedDisambiguationActions.has(String(recommendationSource.action)) ? String(recommendationSource.action) : candidates.length ? "link_existing" : "create_new";
+          const recommendedCandidateId = String(recommendationSource.candidate_id || candidates[0]?.id || "");
+          const choices = [
+            ...candidates.map((candidate) => ({ value: `link_existing:${candidate.id}`, action: "link_existing", candidate_id: candidate.id, candidate_name: candidate.name, label: `\u5173\u8054\u5DF2\u6709\u5B9E\u4F53\uFF1A${candidate.name}`, reason: candidate.evidence })),
+            { value: "create_new:", action: "create_new", candidate_id: "", candidate_name: String(item.mention || item.name || "\u65B0\u5B9E\u4F53"), label: "\u521B\u5EFA\u4E3A\u65B0\u5B9E\u4F53", reason: "\u6B63\u6587\u4E2D\u7684\u79F0\u547C\u786E\u5B9E\u4EE3\u8868\u4E00\u4E2A\u5C1A\u672A\u8FDB\u5165\u5B9E\u4F53\u5E93\u7684\u65B0\u5BF9\u8C61\u65F6\u9009\u62E9\u3002" },
+            { value: "ignore:", action: "ignore", candidate_id: "", candidate_name: "", label: "\u672C\u6B21\u5FFD\u7565", reason: "\u8BE5\u79F0\u547C\u4E0D\u9700\u8981\u8FDB\u5165\u4EBA\u7269\u5173\u7CFB\u6216\u8BB0\u5FC6\u6570\u636E\u5E93\u65F6\u9009\u62E9\u3002" },
+            { value: "custom:", action: "custom", candidate_id: "", candidate_name: "", label: "\u5176\u4ED6\uFF08\u81EA\u5B9A\u4E49\u8BF4\u660E\uFF09", reason: "\u4EE5\u4E0A\u9009\u9879\u90FD\u4E0D\u51C6\u786E\u65F6\uFF0C\u586B\u5199\u4F60\u7684\u5224\u65AD\uFF1B\u8BE5\u8BF4\u660E\u4F1A\u5199\u5165\u7AE0\u8282\u8BB0\u5FC6\u548C\u5BA1\u8BA1\u8BB0\u5F55\u3002" }
+          ];
+          const recommendedValue = recommendedAction === "link_existing" ? `link_existing:${recommendedCandidateId}` : `${recommendedAction}:`;
+          return {
+            index,
+            mention: String(item.mention || item.name || item.text || `\u672A\u547D\u540D\u6B67\u4E49 ${index + 1}`),
+            entity_type: String(item.entity_type || item.type || "\u672A\u6807\u6CE8"),
+            context: String(item.context || item.location || item.evidence || "Agent \u672A\u63D0\u4F9B\u539F\u6587\u4F4D\u7F6E"),
+            reason: String(item.reason || item.ambiguity_reason || "\u8BE5\u79F0\u547C\u4E0E\u73B0\u6709\u5B9E\u4F53\u65E0\u6CD5\u552F\u4E00\u5339\u914D\uFF0C\u76F4\u63A5\u5199\u5165\u53EF\u80FD\u6C61\u67D3\u4EBA\u7269\u5173\u7CFB\u548C\u7AE0\u8282\u8BB0\u5FC6\u3002"),
+            choices,
+            recommendation: {
+              value: choices.some((choice) => choice.value === recommendedValue) ? recommendedValue : choices[0]?.value,
+              reason: String(recommendationSource.reason || (candidates.length ? `\u73B0\u6709\u5B9E\u4F53\u201C${candidates[0]?.name}\u201D\u4E0E\u8BE5\u79F0\u547C\u6700\u63A5\u8FD1\uFF0C\u4F46\u4ECD\u9700\u4F5C\u8005\u786E\u8BA4\u3002` : "\u6CA1\u6709\u53EF\u9760\u7684\u5DF2\u6709\u5B9E\u4F53\u5019\u9009\uFF0C\u5EFA\u8BAE\u521B\u5EFA\u65B0\u5B9E\u4F53\u3002"))
+            }
+          };
+        });
+        return reply.code(409).send({
+          error: "finalize_disambiguation_required",
+          detail: `\u7B2C ${chapter} \u7AE0\u5B58\u5728 ${ambiguities.length} \u4E2A\u5F85\u6D88\u6B67\u5B9E\u4F53\uFF0C\u8BF7\u786E\u8BA4\u540E\u518D\u5B9A\u7A3F`,
+          reason: "Pi Agent \u65E0\u6CD5\u628A\u6B63\u6587\u79F0\u547C\u552F\u4E00\u5BF9\u5E94\u5230\u5B9E\u4F53\u5E93\u3002\u82E5\u76F4\u63A5\u63D0\u4EA4\uFF0C\u4EBA\u7269\u72B6\u6001\u3001\u5173\u7CFB\u3001\u4E8B\u4EF6\u6216\u4F0F\u7B14\u53EF\u80FD\u5199\u5230\u9519\u8BEF\u5BF9\u8C61\uFF0C\u56E0\u6B64\u9700\u8981\u4F5C\u8005\u9010\u9879\u786E\u8BA4\u3002",
+          chapter,
+          approval_id: approval.id,
+          agent_session_id: approval.session_id,
+          expected_revision: expectedRevision,
+          expected_manuscript_sha256: Object.prototype.hasOwnProperty.call(body, "expected_manuscript_sha256") ? body.expected_manuscript_sha256 : null,
+          ambiguities,
+          missed_node_resolution: selectedResolution || "",
+          resolution_reason: String(body.resolution_reason || "")
+        });
+      }
+      let executableApproval = missedNodes.length ? contextualizeFinalizeApproval(approval, selectedResolution, String(body.resolution_reason || agentRecommendation.reason || "\u4F5C\u8005\u5DF2\u5728\u5B9A\u7A3F\u5F02\u5E38\u9009\u62E9\u754C\u9762\u786E\u8BA4")) : approval;
+      if (pendingDisambiguation.length) executableApproval = contextualizeDisambiguationApproval(executableApproval, submittedDisambiguation);
+      await memoryRuntime.log("finalize_analysis_completed", "success", chapter, `\u5B9A\u7A3F\u8BB0\u5FC6\u63D0\u53D6\u5B8C\u6210\uFF0C\u51C6\u5907\u6267\u884C\u7EDF\u4E00\u6295\u5F71`, { agent_session_id: approval.session_id, approval_id: approval.id });
+      const result = await executeApproval(executableApproval, writer, {
         memoryLog: (targetChapter, phase, status, detail, extra) => memoryRuntime.log(phase, status, targetChapter, detail, extra),
         vectorProject: (path, targetChapter) => ragRuntime.indexFile(path, targetChapter)
       });
-      writer.resolveApproval(approval.id, "approved", result);
-      return { ...result, agent_session_id: session.id };
+      const resolvedApproval = writer.resolveApproval(approval.id, "approved", result);
+      agent.completeApproval(resolvedApproval);
+      return { ...result, agent_session_id: approval.session_id };
     });
     app.get("/api/writer/workflows", (request) => writer.workflows(projectRoot, bounded(request.query.limit, 20, 100)));
     app.get("/api/writer/workflows/:id", (request) => {
       const workflow = writer.workflow(projectRoot, request.params.id);
       if (!workflow) throw app.httpErrors.notFound("\u5DE5\u4F5C\u6D41\u8BB0\u5F55\u4E0D\u5B58\u5728");
       return workflow;
+    });
+    app.delete("/api/writer/workflows/:id", (request) => {
+      if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
+      return workflowService.deleteAwaiting(request.params.id);
     });
     app.post("/api/writer/workflows", (request) => {
       if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
@@ -80350,22 +81952,22 @@ ${parts.join("")}`;
       if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw app.httpErrors.badRequest("\u65E0\u6548\u7684\u5BFC\u5165\u4F1A\u8BDD");
       if (!Number.isInteger(index) || index < 0 || !Number.isInteger(total) || total < 1 || total > 2e3 || index >= total) throw app.httpErrors.badRequest("\u65E0\u6548\u7684\u6587\u4EF6\u5E8F\u53F7");
       if (!/\.(txt|md|markdown)$/i.test(name)) throw app.httpErrors.badRequest("\u4EC5\u652F\u6301 TXT\u3001MD \u548C Markdown \u6587\u4EF6");
-      if (importMode === "md-directory" && !/\.md$/i.test(name)) throw app.httpErrors.badRequest("\u76EE\u5F55\u5BFC\u5165\u53EA\u63A5\u6536 .md \u6587\u4EF6");
+      if (["md-directory", "project-directory"].includes(importMode) && !/\.md$/i.test(name)) throw app.httpErrors.badRequest("\u76EE\u5F55\u5BFC\u5165\u53EA\u63A5\u6536 .md \u6587\u4EF6");
       const body = request.body;
       if (!Buffer.isBuffer(body) || !body.length) throw app.httpErrors.badRequest("\u5BFC\u5165\u6587\u4EF6\u4E3A\u7A7A");
-      const directory = (0, import_node_path15.join)(webnovelDir, "imports", uploadId);
-      await (0, import_promises17.mkdir)(directory, { recursive: true });
-      const dataPath = (0, import_node_path15.join)(directory, `${String(index).padStart(5, "0")}.bin`);
-      await (0, import_promises17.writeFile)(dataPath, body);
-      const manifestPath = (0, import_node_path15.join)(directory, "manifest.json");
+      const directory = (0, import_node_path18.join)(webnovelDir, "imports", uploadId);
+      await (0, import_promises19.mkdir)(directory, { recursive: true });
+      const dataPath = (0, import_node_path18.join)(directory, `${String(index).padStart(5, "0")}.bin`);
+      await (0, import_promises19.writeFile)(dataPath, body);
+      const manifestPath = (0, import_node_path18.join)(directory, "manifest.json");
       let manifest = { files: [] };
       try {
-        manifest = JSON.parse(await (0, import_promises17.readFile)(manifestPath, "utf8"));
+        manifest = JSON.parse(await (0, import_promises19.readFile)(manifestPath, "utf8"));
       } catch {
       }
       manifest.files = manifest.files.filter((file2) => Number(file2.index) !== index);
       manifest.files.push({ index, total, name: name.slice(0, 240), relative_path: relativePath.slice(0, 1e3), size: body.length, data_path: dataPath, import_mode: importMode });
-      await (0, import_promises17.writeFile)(manifestPath, `${JSON.stringify(manifest, null, 2)}
+      await (0, import_promises19.writeFile)(manifestPath, `${JSON.stringify(manifest, null, 2)}
 `, "utf8");
       return { ok: true, upload_id: uploadId, index, uploaded: manifest.files.length, total };
     });
@@ -80374,7 +81976,7 @@ ${parts.join("")}`;
       const body = request.body;
       const uploadId = String(body.upload_id || "");
       if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw app.httpErrors.badRequest("\u65E0\u6548\u7684\u5BFC\u5165\u4F1A\u8BDD");
-      return workflowService.start({ type: "import_novel", execution_mode: "agent", payload: { upload_id: uploadId, workspace_root: String(body.workspace_root || (0, import_node_path15.dirname)(projectRoot)), title_hint: String(body.title_hint || "") } });
+      return workflowService.start({ type: "import_novel", execution_mode: "agent", payload: { upload_id: uploadId, workspace_root: String(body.workspace_root || (0, import_node_path18.dirname)(projectRoot)), title_hint: String(body.title_hint || "") } });
     });
     app.post("/api/writer/projects/inspect", async (request) => {
       if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
@@ -80382,19 +81984,108 @@ ${parts.join("")}`;
       if (!root) throw app.httpErrors.badRequest("\u8BF7\u8F93\u5165\u5DF2\u6709\u9879\u76EE\u76EE\u5F55");
       return inspectExistingProject(root);
     });
+    app.get("/api/writer/projects", async () => {
+      const workspaceRoot2 = (0, import_node_path18.dirname)(projectRoot);
+      const entries = await (0, import_promises19.readdir)(workspaceRoot2, { withFileTypes: true }).catch(() => []);
+      const candidates = /* @__PURE__ */ new Set([projectRoot]);
+      for (const entry of entries) if (entry.isDirectory()) candidates.add((0, import_node_path18.resolve)(workspaceRoot2, entry.name));
+      const childEntries = await (0, import_promises19.readdir)(projectRoot, { withFileTypes: true }).catch(() => []);
+      for (const entry of childEntries) if (entry.isDirectory() && !entry.name.startsWith(".")) candidates.add((0, import_node_path18.resolve)(projectRoot, entry.name));
+      const projects = [];
+      for (const root of candidates) {
+        if (!(0, import_node_fs14.existsSync)((0, import_node_path18.join)(root, ".webnovel", "state.json"))) continue;
+        const state3 = await (0, import_promises19.readFile)((0, import_node_path18.join)(root, ".webnovel", "state.json"), "utf8").then((value) => JSON.parse(value)).catch(() => void 0);
+        if (!state3) continue;
+        const info = await (0, import_promises19.stat)((0, import_node_path18.join)(root, ".webnovel", "state.json")).catch(() => void 0);
+        projects.push({
+          project_root: root,
+          title: String(state3.project_info?.title || state3.title || root.split(/[\\/]/).pop() || "\u672A\u547D\u540D\u5C0F\u8BF4"),
+          current_chapter: Number(state3.progress?.current_chapter || 0),
+          total_words: Number(state3.progress?.total_words || 0),
+          active: (0, import_node_path18.resolve)(root) === projectRoot,
+          updated_at: info?.mtime.toISOString() || ""
+        });
+      }
+      return projects.sort((left, right) => Number(right.active) - Number(left.active) || String(right.updated_at).localeCompare(String(left.updated_at)));
+    });
+    app.get("/api/writer/projects/trash", () => listTrashedProjects((0, import_node_path18.dirname)(projectRoot)));
+    app.post("/api/writer/projects/trash", async (request) => {
+      if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
+      const root = (0, import_node_path18.resolve)(String(request.body.project_root || "").trim());
+      if (root === projectRoot) throw app.httpErrors.conflict("\u5F53\u524D\u6B63\u5728\u8FD0\u884C\u7684\u5C0F\u8BF4\u4E0D\u80FD\u5220\u9664\uFF0C\u8BF7\u5148\u8FDB\u5165\u53E6\u4E00\u90E8\u5C0F\u8BF4");
+      try {
+        const result = await trashProject((0, import_node_path18.dirname)(projectRoot), root, projectRoot);
+        return { ...result, backed_up: true };
+      } catch (error51) {
+        throw app.httpErrors.badRequest(error51 instanceof Error ? error51.message : String(error51));
+      }
+    });
+    app.post("/api/writer/projects/trash/:id/restore", async (request) => {
+      if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
+      try {
+        return await restoreTrashedProject((0, import_node_path18.dirname)(projectRoot), request.params.id);
+      } catch (error51) {
+        throw app.httpErrors.conflict(error51 instanceof Error ? error51.message : String(error51));
+      }
+    });
+    app.post("/api/writer/projects/trash/:id/purge", async (request) => {
+      if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
+      try {
+        const confirmation = String(request.body.confirmation || "");
+        const result = await purgeTrashedProject((0, import_node_path18.dirname)(projectRoot), request.params.id, confirmation);
+        return { ...result, permanently_deleted: true };
+      } catch (error51) {
+        throw app.httpErrors.badRequest(error51 instanceof Error ? error51.message : String(error51));
+      }
+    });
+    app.post("/api/writer/projects/activate", async (request) => {
+      if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
+      const root = (0, import_node_path18.resolve)(String(request.body.project_root || "").trim());
+      const report = await inspectExistingProject(root);
+      if (!report.valid_project) throw app.httpErrors.badRequest("\u76EE\u6807\u76EE\u5F55\u4E0D\u662F\u6709\u6548\u7684\u5C0F\u8BF4\u9879\u76EE");
+      if (root === projectRoot) return { switching: false, active: true, project_root: root, title: report.title };
+      if (!options.switchProject) throw app.httpErrors.serviceUnavailable("\u5F53\u524D\u542F\u52A8\u65B9\u5F0F\u4E0D\u652F\u6301\u81EA\u52A8\u5207\u6362\u9879\u76EE\uFF0C\u8BF7\u4F7F\u7528\u7EDF\u4E00\u542F\u52A8\u547D\u4EE4");
+      await useProject(root, (0, import_node_path18.dirname)(projectRoot));
+      await options.switchProject(root);
+      return { switching: true, active: false, project_root: root, title: report.title };
+    });
+    app.post("/api/writer/projects/import-directory", async (request, reply) => {
+      if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
+      const body = request.body;
+      const uploadId = String(body.upload_id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw app.httpErrors.badRequest("\u65E0\u6548\u7684\u9879\u76EE\u4E0A\u4F20\u4F1A\u8BDD");
+      try {
+        const dossier = await stageUploadedProject((0, import_node_path18.join)(webnovelDir, "imports"), uploadId, {
+          ignoredFileCount: Number(body.ignored_file_count || 0),
+          systemMarkers: Array.isArray(body.system_markers) ? body.system_markers.map(String) : []
+        });
+        return workflowService.start({
+          type: "project_import_inspect",
+          execution_mode: "agent",
+          payload: {
+            upload_id: uploadId,
+            workspace_root: String(body.workspace_root || (0, import_node_path18.dirname)(projectRoot)),
+            root_name: dossier.metadata.root_name,
+            deterministic_report: dossier.deterministic_report
+          }
+        });
+      } catch (error51) {
+        return reply.code(500).send({ detail: `\u9879\u76EE\u76EE\u5F55\u4E0A\u4F20\u6216\u4E34\u65F6\u7ED3\u6784\u6062\u590D\u5931\u8D25\uFF1A${error51 instanceof Error ? error51.message : String(error51)}` });
+      }
+    });
     app.post("/api/writer/projects/use", async (request, reply) => {
       if (request.headers["x-csrf-token"] !== csrf) throw app.httpErrors.forbidden("CSRF token invalid");
       const body = request.body, root = String(body.project_root || "").trim();
       if (!root) throw app.httpErrors.badRequest("\u8BF7\u8F93\u5165\u5DF2\u6709\u9879\u76EE\u76EE\u5F55");
       let report;
       try {
-        report = body.repair === true ? await repairExistingProject(root) : await inspectExistingProject(root);
+        report = body.initialize_legacy === true ? await initializeLegacyProject(root) : body.repair === true ? await repairExistingProject(root) : await inspectExistingProject(root);
       } catch (error51) {
-        return reply.code(500).send({ detail: `\u9879\u76EE\u5907\u4EFD\u6216\u7ED3\u6784\u4FEE\u590D\u5931\u8D25\uFF1A${error51 instanceof Error ? error51.message : String(error51)}` });
+        return reply.code(500).send({ detail: `\u9879\u76EE\u5907\u4EFD\u3001\u521D\u59CB\u5316\u6216\u7ED3\u6784\u4FEE\u590D\u5931\u8D25\uFF1A${error51 instanceof Error ? error51.message : String(error51)}` });
       }
       if (!report.valid_project) throw app.httpErrors.badRequest("\u76EE\u6807\u76EE\u5F55\u4E0D\u662F\u6709\u6548\u7684\u5C0F\u8BF4\u9879\u76EE");
-      await useProject(report.project_root, (0, import_node_path15.dirname)(projectRoot));
-      const isCurrent = (0, import_node_path15.resolve)(report.project_root) === projectRoot;
+      await useProject(report.project_root, (0, import_node_path18.dirname)(projectRoot));
+      const isCurrent = (0, import_node_path18.resolve)(report.project_root) === projectRoot;
       return {
         ...report,
         registered: true,
@@ -80450,7 +82141,8 @@ ${parts.join("")}`;
     });
     registerAgentRoutes(app, agent, writer, csrf, {
       memoryLog: (targetChapter, phase, status, detail, extra) => memoryRuntime.log(phase, status, targetChapter, detail, extra),
-      vectorProject: (path, targetChapter) => ragRuntime.indexFile(path, targetChapter)
+      vectorProject: (path, targetChapter) => ragRuntime.indexFile(path, targetChapter),
+      workflowUpdated: (workflow) => workflowService.publishWorkflow(workflow)
     });
   }
   const sseClients = /* @__PURE__ */ new Set();
@@ -80460,9 +82152,9 @@ ${parts.join("")}`;
     sseClients.add(reply.raw);
     reply.raw.on("close", () => sseClients.delete(reply.raw));
   });
-  const watcher = esm_default.watch([webnovelDir, (0, import_node_path15.join)(projectRoot, ".story-system")], { ignoreInitial: true, depth: 5 });
+  const watcher = esm_default.watch([webnovelDir, (0, import_node_path18.join)(projectRoot, ".story-system")], { ignoreInitial: true, depth: 5 });
   watcher.on("all", (event, path) => {
-    const data = `data: ${JSON.stringify({ event, path: (0, import_node_path15.relative)(projectRoot, path), at: (/* @__PURE__ */ new Date()).toISOString() })}
+    const data = `data: ${JSON.stringify({ event, path: (0, import_node_path18.relative)(projectRoot, path), at: (/* @__PURE__ */ new Date()).toISOString() })}
 
 `;
     for (const client of sseClients) client.write(data);
@@ -80477,7 +82169,7 @@ ${parts.join("")}`;
     await agent?.close();
     writer?.close();
   });
-  if ((0, import_node_fs11.existsSync)(options.staticDir)) {
+  if ((0, import_node_fs14.existsSync)(options.staticDir)) {
     await app.register(import_static.default, { root: options.staticDir, prefix: "/" });
     app.setNotFoundHandler((request, reply) => request.url.startsWith("/api/") ? reply.code(404).send({ message: "Not Found" }) : reply.sendFile("index.html"));
   }
@@ -80494,7 +82186,7 @@ function openBrowser(url2) {
 program2.command("where").description("\u6253\u5370\u89E3\u6790\u51FA\u7684 project_root").action(async () => console.log(await rootOption()));
 program2.command("project-status").description("\u8F93\u51FA\u9879\u76EE\u77ED\u72B6\u6001").option("--format <format>", "summary or json", "summary").action(async (command) => {
   const projectRoot = await rootOption();
-  const payload2 = await readJson((0, import_node_path16.join)(projectRoot, ".webnovel", "state.json"), {});
+  const payload2 = await readJson((0, import_node_path19.join)(projectRoot, ".webnovel", "state.json"), {});
   const project = payload2.project_info || payload2.project || {};
   const progress = payload2.progress || {};
   const report = {
@@ -80530,23 +82222,51 @@ program2.command("preflight").description("\u68C0\u67E5 TypeScript \u8FD0\u884C\
   if (!report.ok) process.exitCode = 1;
 });
 program2.command("use").argument("<project-root>").description("\u7ED1\u5B9A\u5F53\u524D\u5DE5\u4F5C\u533A\u4F7F\u7528\u7684\u4E66\u9879\u76EE").option("--workspace <path>").action(async (projectRoot, command) => {
-  await useProject(projectRoot, command.workspace ? (0, import_node_path16.resolve)(command.workspace) : process.cwd());
+  await useProject(projectRoot, command.workspace ? (0, import_node_path19.resolve)(command.workspace) : process.cwd());
   console.log(await resolveProjectRoot(projectRoot));
 });
 async function serve(command, writer) {
   if (!["127.0.0.1", "localhost"].includes(command.host)) throw new Error("\u672C\u5730\u670D\u52A1\u53EA\u5141\u8BB8\u76D1\u542C\u56DE\u73AF\u5730\u5740");
   const projectRoot = await rootOption();
-  const compiledDir = (0, import_node_path16.dirname)((0, import_node_path16.resolve)(process.argv[1] || "dist/cli.cjs"));
-  const pluginRoot = (0, import_node_path16.resolve)(compiledDir, "..");
-  const staticDir = (0, import_node_path16.join)(pluginRoot, "dashboard", "frontend", "dist");
-  const staticIndex = (0, import_node_path16.join)(staticDir, "index.html");
-  if (!(0, import_node_fs12.existsSync)(staticIndex)) {
+  const compiledDir = (0, import_node_path19.dirname)((0, import_node_path19.resolve)(process.argv[1] || "dist/cli.cjs"));
+  const pluginRoot = (0, import_node_path19.resolve)(compiledDir, "..");
+  const staticDir = (0, import_node_path19.join)(pluginRoot, "dashboard", "frontend", "dist");
+  const staticIndex = (0, import_node_path19.join)(staticDir, "index.html");
+  if (!(0, import_node_fs15.existsSync)(staticIndex)) {
     throw new Error(`\u524D\u7AEF\u9759\u6001\u4EA7\u7269\u7F3A\u5931\uFF1A${staticIndex}
 \u8BF7\u5148\u8FD0\u884C npm run build`);
   }
   const port = Number(command.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`\u65E0\u6548\u7AEF\u53E3\uFF1A${command.port}`);
-  const app = await createApp({ projectRoot, staticDir, writer });
+  let app;
+  const switchProject = async (nextProjectRoot) => {
+    const args = process.argv.slice(1);
+    const optionIndex = args.findIndex((argument) => argument === "--project-root");
+    if (optionIndex >= 0) args[optionIndex + 1] = nextProjectRoot;
+    else args.splice(1, 0, "--project-root", nextProjectRoot);
+    const supervisor = [
+      "const { spawn } = require('node:child_process')",
+      "const parentPid = Number(process.argv[1])",
+      "const executable = process.argv[2]",
+      "const childArgs = JSON.parse(process.argv[3])",
+      "const cwd = process.argv[4]",
+      "const start = () => {",
+      "  try { process.kill(parentPid, 0); setTimeout(start, 100) }",
+      "  catch { spawn(executable, childArgs, { cwd, detached: true, stdio: 'ignore', windowsHide: true }).unref() }",
+      "}",
+      "start()"
+    ].join("\n");
+    (0, import_node_child_process2.spawn)(
+      process.execPath,
+      ["-e", supervisor, String(process.pid), process.execPath, JSON.stringify(args), process.cwd()],
+      { detached: true, stdio: "ignore", windowsHide: true }
+    ).unref();
+    setTimeout(() => {
+      void app.close().catch(() => void 0);
+      setTimeout(() => process.exit(0), 1e3).unref();
+    }, 300);
+  };
+  app = await createApp({ projectRoot, workspaceRoot: (0, import_node_path19.dirname)(projectRoot), staticDir, writer, ...writer ? { switchProject } : {} });
   try {
     await app.listen({ host: command.host, port });
   } catch (error51) {

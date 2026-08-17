@@ -12,6 +12,12 @@ export interface SecretStore {
   set(name: SecretName, value: string): Promise<void>
 }
 
+export class RoutedSecretStore implements SecretStore {
+  constructor(private readonly project: SecretStore, private readonly sharedRag: SecretStore) {}
+  get(name: SecretName): Promise<string> { return (name === 'deepseek' ? this.project : this.sharedRag).get(name) }
+  set(name: SecretName, value: string): Promise<void> { return (name === 'deepseek' ? this.project : this.sharedRag).set(name, value) }
+}
+
 interface SecretFile {
   version: 1
   secrets: Partial<Record<SecretName, string>>
