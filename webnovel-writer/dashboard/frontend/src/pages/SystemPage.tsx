@@ -9,6 +9,7 @@ import {
     fetchEnvStatus,
     fetchMemoryProcesses,
     fetchRagProcessLogs,
+    fetchRuntimeHealth,
     fetchStoryRuntimeHealth,
     probeEnvStatus,
     repairVectorDb,
@@ -45,6 +46,7 @@ function StatCard({ label, value, sub, tone = 'plain' }) {
 export default function SystemPage() {
     const { refreshToken } = useDashboardContext()
     const [runtimeHealth, setRuntimeHealth] = useState(null)
+    const [serviceHealth, setServiceHealth] = useState<any>(null)
     const [contractsSummary, setContractsSummary] = useState(null)
     const [commits, setCommits] = useState([])
     const [envStatus, setEnvStatus] = useState(null)
@@ -64,6 +66,7 @@ export default function SystemPage() {
 
         Promise.allSettled([
             fetchStoryRuntimeHealth(),
+            fetchRuntimeHealth(),
             fetchContractsSummary(),
             fetchCommits({ limit: 12 }),
             fetchEnvStatus(),
@@ -73,11 +76,12 @@ export default function SystemPage() {
             if (cancelled) return
 
             setRuntimeHealth(results[0].status === 'fulfilled' ? results[0].value : null)
-            setContractsSummary(results[1].status === 'fulfilled' ? results[1].value : null)
-            setCommits(results[2].status === 'fulfilled' ? (results[2].value.items || []) : [])
-            setEnvStatus(results[3].status === 'fulfilled' ? results[3].value : null)
-            setRagLogs(results[4].status === 'fulfilled' ? results[4].value : { runtime_logs: [], query_logs: [], total: 0 })
-            setMemoryProcesses(results[5].status === 'fulfilled' ? results[5].value : { items: [], total: 0 })
+            setServiceHealth(results[1].status === 'fulfilled' ? results[1].value : null)
+            setContractsSummary(results[2].status === 'fulfilled' ? results[2].value : null)
+            setCommits(results[3].status === 'fulfilled' ? (results[3].value.items || []) : [])
+            setEnvStatus(results[4].status === 'fulfilled' ? results[4].value : null)
+            setRagLogs(results[5].status === 'fulfilled' ? results[5].value : { runtime_logs: [], query_logs: [], total: 0 })
+            setMemoryProcesses(results[6].status === 'fulfilled' ? results[6].value : { items: [], total: 0 })
         })
 
         return () => {
@@ -151,6 +155,9 @@ export default function SystemPage() {
             },
         ]
     }, [envStatus, probeResult])
+
+    const proxy = serviceHealth?.proxy
+    const proxySourceLabel = proxy?.source === 'windows' ? 'Windows 系统代理' : proxy?.source === 'environment' ? '环境变量' : '未检测到代理'
 
     return (
         <section className="dashboard-page">
@@ -403,7 +410,18 @@ export default function SystemPage() {
             </article>
 
             <div className="system-writer-settings">
-                <div className="section-heading"><div><div className="section-label">AI RUNTIME</div><h3>模型与 RAG 配置</h3></div></div>
+                <div className="section-heading"><div><div className="section-label">AI RUNTIME</div><h3>模型、代理与 RAG 配置</h3></div></div>
+                <article className="card system-proxy-settings">
+                    <div className="card-header"><div><div className="section-label">NETWORK PROXY</div><div className="card-title">Agent 网络代理</div></div><div className="writer-row"><Badge tone={proxy?.enabled ? 'green' : 'blue'}>{proxy?.enabled ? '已启用' : '直连'}</Badge><button type="button" className="page-btn" onClick={() => fetchRuntimeHealth().then(setServiceHealth)}>刷新</button></div></div>
+                    <p>服务启动时自动检测环境变量和 Windows 系统代理，Pi Agent、OAuth、模型发现及后端 AI 请求会统一使用该代理。本地 Dashboard/API 地址始终绕过代理。</p>
+                    <dl className="system-proxy-grid">
+                        <div><dt>当前状态</dt><dd>{proxy?.enabled ? '通过代理转发' : '未发现代理，使用直连'}</dd></div>
+                        <div><dt>检测来源</dt><dd>{proxySourceLabel}</dd></div>
+                        <div><dt>代理地址</dt><dd><code>{proxy?.proxy || '—'}</code></dd></div>
+                        <div><dt>本地绕过</dt><dd><code>{proxy?.no_proxy || 'localhost,127.0.0.1,::1'}</code></dd></div>
+                    </dl>
+                    <small className="muted">代理凭据会自动脱敏。修改系统代理后需要重启 Writer 服务，代理地址才会重新检测并应用到 Agent。</small>
+                </article>
                 <WriterPage embedded initialTab="settings" />
             </div>
         </section>

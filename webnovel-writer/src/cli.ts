@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { Command } from 'commander'
 import { readJson } from './core/json.js'
 import { resolveProjectRoot, useProject } from './core/project-root.js'
+import { configureAutomaticProxy } from './core/proxy.js'
 import { createApp } from './server/app.js'
 
 const program = new Command()
@@ -66,6 +67,7 @@ program.command('use').argument('<project-root>').description('绑定当前工�
 async function serve(command: { host: string; port: string; browser: boolean }, writer: boolean): Promise<void> {
   if (!['127.0.0.1', 'localhost'].includes(command.host)) throw new Error('本地服务只允许监听回环地址')
   const projectRoot = await rootOption()
+  const proxy = configureAutomaticProxy()
   const compiledDir = dirname(resolve(process.argv[1] || 'dist/cli.cjs'))
   const pluginRoot = resolve(compiledDir, '..')
   const staticDir = join(pluginRoot, 'dashboard', 'frontend', 'dist')
@@ -122,6 +124,7 @@ async function serve(command: { host: string; port: string; browser: boolean }, 
   console.log(`Dashboard API:http://${command.host}:${port}/api/project/info`)
   if (writer) console.log(`Writer:       ${url}`)
   console.log(`Health:       http://${command.host}:${port}/api/health`)
+  console.log(`Proxy:        ${proxy.enabled ? `${proxy.source} · ${proxy.proxy}` : 'direct (not detected)'}`)
   console.log(`Services:     dashboard, writer-api${writer ? ', pi-agent, agent-sse' : ''}, sse, file-watcher`)
   console.log('Press Ctrl+C to stop all services together.\n')
 

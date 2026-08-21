@@ -1,26 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import AgentBranchNavigator from './AgentBranchNavigator.js'
+import AgentProviderConfig from './AgentProviderConfig.js'
+import AgentResourceConfig from './AgentResourceConfig.js'
 import {
     abortAgentSession,
+    abortAgentCompaction,
+    agentSessionExportUrl,
     compactAgentSession,
     createAgentSession,
+    deleteAgentSession,
     fetchAgentApprovals,
     fetchAgentCapabilities,
     fetchAgentModels,
     fetchAgentPreferences,
+    fetchAgentResources,
     fetchAgentSession,
     fetchAgentSessions,
     fetchWriterWorkflows,
     deleteAwaitingWriterWorkflow,
+    forkAgentSession,
+    navigateAgentSession,
+    renameAgentSession,
     resolveAgentApproval,
     saveAgentPreferences,
     sendAgentMessage,
     setAgentSessionAutoApprove,
+    setAgentSessionModel,
+    setAgentSessionTools,
     setAgentSessionRag,
+    setAgentSessionThinking,
+    steerAgentSession,
+    followUpAgentSession,
     subscribeAgentEvents,
     subscribeWriterEvents,
 } from '../api.js'
 
-function messageParts(message, index) {
+function messageParts(message, index, entryIds = []) {
     const source = message?.message || message || {}
     const content = source.content
     const blocks = Array.isArray(content) ? content : [{ type: 'text', text: typeof content === 'string' ? content : '' }]
@@ -30,6 +45,7 @@ function messageParts(message, index) {
         : rawText
     return {
         id: source.id || `${source.timestamp || 'message'}-${index}`,
+        entryId: entryIds[index] || '',
         role: source.role || 'assistant',
         text,
         thinking: blocks.filter(item => item?.type === 'thinking').map(item => item.thinking || item.text || '').join('\n'),
@@ -112,6 +128,44 @@ const workflowTypeLabel = type => ({
     project_import_inspect: '项目检查任务',
     init_discuss: '小说创建讨论任务',
 }[type] || 'Agent 工作流任务')
+const toolPresetNames = allTools => {
+    const available = new Set(allTools || [])
+    const take = names => names.filter(name => available.has(name))
+    const readOnly = take(['story_file_list', 'story_file_read', 'story_status', 'story_context', 'story_search'])
+    const standard = [...readOnly, ...take(['story_file_write', 'story_file_rename', 'story_draft', 'story_review', 'story_plan', 'story_backup'])]
+    return {
+        none: [],
+        'read-only': readOnly,
+        default: standard,
+        full: [...available],
+    }
+}
+const inferToolPreset = (activeTools, allTools) => {
+    const presets = toolPresetNames(allTools)
+    const keyOf = value => [...value].sort().join(',')
+    const active = keyOf(activeTools || [])
+    return Object.keys(presets).find(key => keyOf(presets[key]) === active) || 'custom'
+}
+const toolPresetLabels = { none: '无工具', 'read-only': '只读检索', default: '创作默认', full: '完整创作', custom: '自定义' }
+const toolPresetHelp = { none: '只对话，不能调用故事工具', 'read-only': '浏览、读取、状态和检索', default: '读写草稿、审查、大纲和备份，不开放定稿', full: '包含定稿提交在内的全部领域工具', custom: '当前工具集合不匹配预设' }
+const builtInSlashCommands = [
+    { name: 'login', description: '打开 Provider 凭据，配置 API Key 或 OAuth' },
+    { name: 'logout', description: '打开 Provider 凭据，移除已保存的登录凭据' },
+    { name: 'model', description: '展开模型与会话设置并选择当前模型' },
+    { name: 'settings', description: '展开模型、思考等级和工具设置' },
+    { name: 'scoped-models', description: '打开 Provider 凭据中的模型范围设置' },
+    { name: 'new', description: '创建不继承上下文的全新会话' },
+    { name: 'name', description: '重命名当前会话' },
+    { name: 'session', description: '展开会话设置并查看当前会话信息' },
+    { name: 'tree', description: '查看当前会话的分支导航' },
+    { name: 'fork', description: '请在某条用户消息下选择“从此前创建独立会话”' },
+    { name: 'compact', description: '压缩当前会话上下文，可附带保留说明' },
+    { name: 'export', description: '导出当前会话；可使用 /export html 或 /export jsonl' },
+    { name: 'reload', description: '重新加载 Skills、Prompt Templates、Themes 和上下文资源' },
+    { name: 'resume', description: '展开会话设置并切换已有会话' },
+    { name: 'help', description: '显示 Writer 支持的斜杠命令' },
+]
+
 const composerReady = value => {
     const marker = '[我的问题]'
     if (!value.trim()) return false
@@ -121,6 +175,12 @@ const composerReady = value => {
 
 export default function AgentPanel({ initialSessionId = '', compact = false, workspaceId = 'main' }) {
     const [capabilities, setCapabilities] = useState<any>(null)
+    const [providerConfigOpen, setProviderConfigOpen] = useState(false)
+    const [resourceConfigOpen, setResourceConfigOpen] = useState(false)
+    const [resources, setResources] = useState<any>({ prompt_templates: [], skills: [] })
+    const [slashSelection, setSlashSelection] = useState(0)
+    const [commandNotice, setCommandNotice] = useState('')
+    const [exportConfirmFormat, setExportConfirmFormat] = useState<'html' | 'jsonl' | null>(null)
     const [models, setModels] = useState<any[]>([])
     const [sessions, setSessions] = useState<any[]>([])
     const [session, setSession] = useState<any>(null)
@@ -128,7 +188,9 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
     const [failedWorkflows, setFailedWorkflows] = useState<any[]>([])
     const [providerModel, setProviderModel] = useState('')
     const [thinkingLevel, setThinkingLevel] = useState('medium')
+    const [toolPreset, setToolPreset] = useState('full')
     const [input, setInput] = useState('')
+    const [streamingMessageMode, setStreamingMessageMode] = useState<'steer' | 'followUp'>('followUp')
     const [composerSessionId, setComposerSessionId] = useState('')
     const [streaming, setStreaming] = useState('')
     const [thinkingStreaming, setThinkingStreaming] = useState('')
@@ -138,9 +200,13 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
     const [error, setError] = useState('')
     const activeSessionIdRef = useRef('')
     const sessionRequestRef = useRef(0)
+    const eventGenerationRef = useRef(0)
+    const latestRunIdRef = useRef(0)
+    const sessionActiveRef = useRef(false)
     const messagesRef = useRef<HTMLDivElement | null>(null)
     const followLatestRef = useRef(true)
     const [showJumpToLatest, setShowJumpToLatest] = useState(false)
+    const [scrollRatio, setScrollRatio] = useState(0)
     const [approvalEntitySelections, setApprovalEntitySelections] = useState<Record<string, string>>({})
     const [approvalCustomInputs, setApprovalCustomInputs] = useState<Record<string, string>>({})
     const [approvalFinalizeConfirmed, setApprovalFinalizeConfirmed] = useState<Record<string, boolean>>({})
@@ -165,26 +231,30 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
         const value = await fetchAgentSession(id)
         if (activeSessionIdRef.current !== id || sessionRequestRef.current !== request) return value
         setSession(value)
+        if (value.model_provider && value.model_id) setProviderModel(`${value.model_provider}/${value.model_id}`)
+        if (value.thinking_level) setThinkingLevel(value.thinking_level)
+        if (Array.isArray(value.active_tools)) setToolPreset(inferToolPreset(value.active_tools, (value.available_tools || []).map(tool => tool.name)))
         if (!value.is_streaming) { setStreaming(''); setThinkingStreaming('') }
         return value
     }, [])
     const selectSession = useCallback(async id => {
         if (!id) return
         activeSessionIdRef.current = id
+        latestRunIdRef.current = 0
         sessionRequestRef.current += 1
         sessionStorage.setItem(activeSessionStorageKey(workspaceId), id)
         return refreshSession(id)
     }, [refreshSession, workspaceId])
 
     useEffect(() => {
-        Promise.all([fetchAgentCapabilities(), fetchAgentModels(), fetchAgentSessions(), fetchAgentApprovals('pending'), fetchAgentPreferences(), fetchWriterWorkflows(100)])
-            .then(([caps, availableModels, records, pending, preferences, workflows]) => {
+        Promise.all([fetchAgentCapabilities(), fetchAgentModels(), fetchAgentSessions(), fetchAgentApprovals('pending'), fetchAgentPreferences(), fetchWriterWorkflows(100), fetchAgentResources()])
+            .then(([caps, availableModels, records, pending, preferences, workflows, loadedResources]) => {
                 const sortedModels = [...availableModels].sort((left, right) => {
                     if (left.configured !== right.configured) return left.configured ? -1 : 1
                     return `${left.provider}/${left.model_id}`.localeCompare(`${right.provider}/${right.model_id}`)
                 })
                 const sortedSessions = sortSessions(records)
-                setCapabilities(caps); setModels(sortedModels); setSessions(sortedSessions); setApprovals(pending)
+                setCapabilities(caps); setModels(sortedModels); setSessions(sortedSessions); setApprovals(pending); setResources(loadedResources || { prompt_templates: [], skills: [] })
                 setFailedWorkflows(workflows.filter(item => item.status === 'failed').sort((left, right) => String(right.updated_at || right.created_at || '').localeCompare(String(left.updated_at || left.created_at || ''))))
                 const preferred = sortedModels.find(model => model.configured && model.provider === preferences.model_provider && model.model_id === preferences.model_id)
                 const first = preferred || sortedModels[0]
@@ -200,32 +270,63 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
     }, [selectSession, initialSessionId, workspaceId])
 
     useEffect(() => {
+        sessionActiveRef.current = Boolean(session?.is_streaming || session?.status === 'running' || Number(session?.queue_depth || 0) > 0)
+    }, [session?.is_streaming, session?.status, session?.queue_depth])
+
+    useEffect(() => {
         if (!session?.id) return undefined
-        setConnection('connecting')
-        return subscribeAgentEvents(session.id, event => {
-            setConnection('connected')
-            setEvents(current => [...current.slice(-99), event])
-            if (event.type === 'run.queued') setSession(current => current?.id === event.session_id ? { ...current, status: 'running', queue_depth: Number(event.data?.queue_depth || 1) } : current)
-            if (event.type === 'run.started') {
-                setStreaming(''); setThinkingStreaming('')
-                setSession(current => current?.id === event.session_id ? { ...current, status: 'running', is_streaming: true } : current)
-            }
-            if (event.type === 'message.delta') setStreaming(current => current + (event.data?.delta || ''))
-            if (event.type === 'thinking.delta') setThinkingStreaming(current => current + (event.data?.delta || ''))
-            if (['run.queued', 'run.started', 'message.started', 'message.completed', 'tool.started', 'tool.completed', 'approval.required', 'approval.auto_started', 'approval.resolved', 'context.compaction_started', 'context.compaction_completed', 'run.completed', 'run.failed', 'run.aborted'].includes(event.type)) {
-                refreshSession(session.id).catch(() => {})
-                refreshSessions().catch(() => {})
-            }
-            if (['approval.required', 'approval.auto_started', 'approval.resolved'].includes(event.type)) refreshApprovals().catch(() => {})
-        }, () => {
-            setConnection('reconnecting')
-            refreshSession(session.id).catch(() => {})
-        }, () => {
-            setConnection('connected')
-            refreshSession(session.id).catch(() => {})
+        const sessionId = session.id
+        const generation = ++eventGenerationRef.current
+        const current = () => eventGenerationRef.current === generation && activeSessionIdRef.current === sessionId
+        const reconcile = () => {
+            if (!current()) return
+            refreshSession(sessionId).catch(() => {})
             refreshSessions().catch(() => {})
             refreshApprovals().catch(() => {})
+        }
+        const reconcileIfVisible = () => {
+            if (document.visibilityState === 'visible') reconcile()
+        }
+        setConnection('connecting')
+        const unsubscribe = subscribeAgentEvents(sessionId, event => {
+            if (!current() || event.session_id !== sessionId) return
+            const runId = Number(event.data?.run_id || 0)
+            // A queued future run must not supersede the currently streaming run.
+            // Advance the generation only when that run actually starts.
+            if (runId > 0 && runId < latestRunIdRef.current) return
+            if (event.type === 'run.started' && runId > latestRunIdRef.current) latestRunIdRef.current = runId
+            setConnection('connected')
+            setEvents(value => [...value.slice(-99), event])
+            if (event.type === 'run.queued') setSession(value => value?.id === event.session_id ? { ...value, status: 'running', queue_depth: Number(event.data?.queue_depth || 1) } : value)
+            if (event.type === 'run.started') {
+                setStreaming(''); setThinkingStreaming('')
+                setSession(value => value?.id === event.session_id ? { ...value, status: 'running', is_streaming: true } : value)
+            }
+            if (event.type === 'message.delta') setStreaming(value => value + (event.data?.delta || ''))
+            if (event.type === 'thinking.delta') setThinkingStreaming(value => value + (event.data?.delta || ''))
+            if (event.type === 'run.turn_completed') reconcile()
+            if (['run.queued', 'run.started', 'message.started', 'message.completed', 'tool.started', 'tool.completed', 'approval.required', 'approval.auto_started', 'approval.resolved', 'context.compaction_started', 'context.compaction_completed', 'run.completed', 'run.failed', 'run.aborted', 'session.model_changed', 'session.thinking_changed', 'session.tools_changed', 'session.renamed'].includes(event.type)) reconcile()
+        }, () => {
+            if (!current()) return
+            setConnection('reconnecting')
+            reconcile()
+        }, () => {
+            if (!current()) return
+            setConnection('connected')
+            reconcile()
         })
+        const poll = window.setInterval(() => {
+            if (document.visibilityState === 'visible' && sessionActiveRef.current) reconcile()
+        }, 2_500)
+        document.addEventListener('visibilitychange', reconcileIfVisible)
+        window.addEventListener('online', reconcile)
+        return () => {
+            eventGenerationRef.current += 1
+            window.clearInterval(poll)
+            document.removeEventListener('visibilitychange', reconcileIfVisible)
+            window.removeEventListener('online', reconcile)
+            unsubscribe()
+        }
     }, [session?.id, refreshApprovals, refreshSession, refreshSessions])
 
     useEffect(() => subscribeWriterEvents(event => {
@@ -243,7 +344,7 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
 
     useEffect(() => {
         if (!session?.id) return
-        setInput(sessionStorage.getItem(composerStorageKey(session.id, workspaceId)) || '')
+        setInput(localStorage.getItem(composerStorageKey(session.id, workspaceId)) || '')
         setComposerSessionId(session.id)
     }, [session?.id, workspaceId])
 
@@ -262,6 +363,7 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
         const nearBottom = distance < 72
         followLatestRef.current = nearBottom
         setShowJumpToLatest(!nearBottom && element.scrollHeight > element.clientHeight)
+        setScrollRatio(element.scrollHeight > element.clientHeight ? element.scrollTop / (element.scrollHeight - element.clientHeight) : 0)
     }, [])
 
     useEffect(() => {
@@ -281,7 +383,7 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
         const receiveHandoff = (event: Event) => {
             const detail = (event as CustomEvent).detail || {}
             if (!detail.sessionId || detail.sessionId !== activeSessionIdRef.current) return
-            setInput(String(detail.input ?? sessionStorage.getItem(composerStorageKey(detail.sessionId, workspaceId)) ?? ''))
+            setInput(String(detail.input ?? localStorage.getItem(composerStorageKey(detail.sessionId, workspaceId)) ?? ''))
             setComposerSessionId(detail.sessionId)
             setError('')
         }
@@ -292,8 +394,8 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
     useEffect(() => {
         if (!session?.id || composerSessionId !== session.id) return
         const key = composerStorageKey(session.id, workspaceId)
-        if (input) sessionStorage.setItem(key, input)
-        else sessionStorage.removeItem(key)
+        if (input) localStorage.setItem(key, input)
+        else localStorage.removeItem(key)
     }, [session?.id, composerSessionId, input, workspaceId])
 
     useEffect(() => {
@@ -328,7 +430,8 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
             const separator = providerModel.indexOf('/')
             const model = separator > 0 ? { provider: providerModel.slice(0, separator), modelId: providerModel.slice(separator + 1) } : undefined
             if (model) await saveAgentPreferences({ model_provider: model.provider, model_id: model.modelId, thinking_level: thinkingLevel })
-            const value = await createAgentSession({ mode: 'agent', thinkingLevel, ...(fresh ? { fresh: true, title: `全新创作会话 ${sessions.length + 1}` } : {}), ...(model ? { model } : {}) })
+            const activeTools = (toolPresetNames((capabilities?.tools || []).length ? capabilities.tools : ['story_status', 'story_context', 'story_search', 'story_plan', 'story_draft', 'story_review', 'story_propose_commit', 'story_commit_with_approval', 'story_backup', 'story_file_list', 'story_file_read', 'story_file_write', 'story_file_rename'])[toolPreset] || null)
+            const value = await createAgentSession({ mode: 'agent', thinkingLevel, ...(fresh ? { fresh: true, title: `全新创作会话 ${sessions.length + 1}` } : {}), ...(model ? { model } : {}), ...(activeTools ? { active_tools: activeTools } : {}) })
             activeSessionIdRef.current = value.id
             sessionRequestRef.current += 1
             sessionStorage.setItem(activeSessionStorageKey(workspaceId), value.id)
@@ -336,9 +439,72 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
         } catch (err) { setError(err.message) } finally { setBusy(false) }
     }
 
+    const renameCurrentSession = async () => {
+        if (!session) return
+        const title = window.prompt('输入新的会话名称', session.title || '')?.trim()
+        if (!title || title === session.title) return
+        setBusy(true); setError('')
+        try { setSession(await renameAgentSession(session.id, title)); await refreshSessions() }
+        catch (err) { setError(err.message) } finally { setBusy(false) }
+    }
+
+    const removeCurrentSession = async () => {
+        if (!session || !window.confirm(`确定删除会话“${session.title}”吗？\n\n会话元数据将被删除；该操作不可撤销。`)) return
+        setBusy(true); setError('')
+        try {
+            const removedId = session.id
+            await deleteAgentSession(removedId)
+            const records = sortSessions((await fetchAgentSessions()).filter(item => item.id !== removedId))
+            setSessions(records); setSession(null); activeSessionIdRef.current = ''; sessionStorage.removeItem(activeSessionStorageKey(workspaceId))
+            if (records[0]) await selectSession(records[0].id)
+        } catch (err) { setError(err.message) } finally { setBusy(false) }
+    }
+
+    const showSlashHelp = () => {
+        setCommandNotice('可用命令：/login、/logout、/model、/settings、/scoped-models、/new、/name、/session、/resume、/tree、/fork、/compact、/export、/reload。Prompt Templates 使用 /模板名，Skills 使用 /skill:名称。')
+    }
+
+    const executeSlashCommand = async (value: string): Promise<boolean> => {
+        const match = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(value.trim())
+        if (!match) return false
+        const command = match[1].toLowerCase()
+        const argument = String(match[2] || '').trim()
+        if (command === 'login' || command === 'logout') { setProviderConfigOpen(true); setCommandNotice(command === 'login' ? '请选择 Provider，并配置 API Key 或 OAuth。' : '请选择已登录的 Provider，然后点击“移除凭据”。'); return true }
+        if (['model', 'settings', 'scoped-models', 'session', 'resume'].includes(command)) { setModelToolbarCollapsed(false); if (command === 'scoped-models') setProviderConfigOpen(true); setCommandNotice(command === 'model' ? '请在“当前会话模型”中选择模型。' : command === 'scoped-models' ? '已打开 Provider 与模型范围设置。' : '已展开模型与会话设置。'); return true }
+        if (command === 'new') { await create(true); return true }
+        if (command === 'name') {
+            if (!session) return true
+            if (!argument) { await renameCurrentSession(); return true }
+            if (argument !== session.title) { setBusy(true); try { setSession(await renameAgentSession(session.id, argument)); await refreshSessions(); setCommandNotice(`会话已重命名为“${argument}”。`) } catch (err) { setError(err.message) } finally { setBusy(false) } }
+            return true
+        }
+        if (command === 'compact') {
+            if (!session) return true
+            if (argument) { setBusy(true); try { await compactAgentSession(session.id, argument); await refreshSession(session.id) } catch (err) { setError(err.message) } finally { setBusy(false) } }
+            else await compactContext()
+            return true
+        }
+        if (command === 'export') { setExportConfirmFormat(argument.toLowerCase() === 'jsonl' ? 'jsonl' : 'html'); return true }
+        if (command === 'reload') { setResourceConfigOpen(true); setCommandNotice('请点击“重新加载资源”，完成后命令列表会同步刷新。'); return true }
+        if (command === 'tree') { setCommandNotice('分支导航位于会话标题下方；选择节点即可切换当前分支。'); return true }
+        if (command === 'fork') { setCommandNotice('请展开一条“你的输入”，点击“从此前创建独立会话”。这样可以明确选择分叉点。'); return true }
+        if (command === 'help' || command === 'hotkeys') { showSlashHelp(); return true }
+        if (['quit', 'copy', 'share', 'import', 'clone', 'trust', 'changelog'].includes(command)) { setCommandNotice(`/${command} 是 Pi 终端交互界面的命令，Writer Web 不直接执行；请使用界面中的等价操作。`); return true }
+        return false
+    }
+
+    const chooseSlashCommand = async item => {
+        if (!item) return
+        if (item.kind === 'prompt' || item.kind === 'skill') { setInput(`/${item.name} `); setSlashSelection(0); return }
+        setInput('')
+        await executeSlashCommand(`/${item.name}`)
+    }
+
     const send = async () => {
         const visibleMessage = input.trim()
-        if (!composerReady(visibleMessage) || !session) return
+        if (!composerReady(visibleMessage)) return
+        if (await executeSlashCommand(visibleMessage)) { setInput(''); return }
+        if (!session) return
         let message = visibleMessage
         const referenceValue = sessionStorage.getItem(referenceStorageKey(session.id))
         if (referenceValue) {
@@ -351,7 +517,10 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
         }
         setBusy(true); setError(''); setStreaming(''); setThinkingStreaming(''); setInput('')
         try {
-            await sendAgentMessage(session.id, message)
+            if (session.is_streaming) {
+                if (streamingMessageMode === 'steer') await steerAgentSession(session.id, message)
+                else await followUpAgentSession(session.id, message)
+            } else await sendAgentMessage(session.id, message)
             sessionStorage.removeItem(referenceStorageKey(session.id))
             setSession(current => ({ ...current, is_streaming: true, status: 'running' }))
         } catch (err) { setError(err.message); setInput(visibleMessage) } finally { setBusy(false) }
@@ -424,14 +593,66 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
 
     const compactContext = async () => {
         if (!session) return
+        if (session.is_compacting) {
+            setBusy(true); setError('')
+            try { await abortAgentCompaction(session.id); await refreshSession(session.id) } catch (err) { setError(err.message) } finally { setBusy(false) }
+            return
+        }
+        const instructions = window.prompt('可选：输入本次压缩的保留重点。留空使用小说创作默认压缩策略。', '保留小说事实、作者明确要求、未完成任务、审批状态、关键创作决策和最近对话；压缩重复讨论与已完成过程。')
+        if (instructions === null) return
         setBusy(true); setError('')
         try {
-            await compactAgentSession(session.id)
+            await compactAgentSession(session.id, instructions.trim())
             await refreshSession(session.id)
         } catch (err) { setError(err.message) } finally { setBusy(false) }
     }
 
-    const messages = useMemo(() => (session?.messages || []).map(messageParts).filter(item => item.text || item.thinking || item.tools.length), [session?.messages])
+    const navigateBranch = async (entryId, confirm = true) => {
+        if (!session || !entryId || session.active_leaf_id === entryId) return false
+        if (confirm && !window.confirm('从这个节点继续会在当前会话文件中切换分支；已存在的其他分支不会删除。确认切换吗？')) return false
+        setBusy(true); setError('')
+        try {
+            const value = await navigateAgentSession(session.id, entryId)
+            setSession(value); setStreaming(''); setThinkingStreaming('')
+            await refreshSessions()
+            return true
+        } catch (err) { setError(err.message); return false } finally { setBusy(false) }
+    }
+
+    const forkBranch = async entryId => {
+        if (!session || !entryId) return
+        setBusy(true); setError('')
+        try {
+            const value = await forkAgentSession(session.id, entryId)
+            setSessions(current => sortSessions([value, ...current.filter(item => item.id !== value.id)]))
+            await selectSession(value.id)
+        } catch (err) { setError(err.message) } finally { setBusy(false) }
+    }
+
+    const editBranch = async (item, previousEntryId) => {
+        if (!session || !previousEntryId) return
+        if (await navigateBranch(previousEntryId)) {
+            setInput(item.text)
+            setComposerSessionId(session.id)
+        }
+    }
+
+    const slashQuery = /^\/([^\s]*)$/.exec(input.trim())?.[1]?.toLowerCase()
+    const slashCommands = useMemo(() => {
+        const prompts = (resources.prompt_templates || []).map(item => ({ name: item.name, description: item.description || '展开 Pi Prompt Template', kind: 'prompt' }))
+        const skills = (resources.skills || []).filter(item => item.enabled !== false).map(item => ({ name: `skill:${item.name}`, description: item.description || '调用 Pi Skill', kind: 'skill' }))
+        const builtins = builtInSlashCommands.map(item => ({ ...item, kind: 'builtin' }))
+        return [...builtins, ...prompts, ...skills].filter(item => item.name && (!slashQuery || item.name.toLowerCase().includes(slashQuery))).slice(0, 12)
+    }, [resources, slashQuery])
+    useEffect(() => { setSlashSelection(0) }, [slashQuery])
+
+    const messages = useMemo(() => (session?.messages || []).map((message, index) => messageParts(message, index, session?.entry_ids || [])).filter(item => item.text || item.thinking || item.tools.length), [session?.messages, session?.entry_ids])
+    const jumpToMessageRatio = ratio => {
+        const element = messagesRef.current
+        if (!element) return
+        followLatestRef.current = ratio >= 0.98
+        element.scrollTo({ top: (element.scrollHeight - element.clientHeight) * ratio, behavior: 'smooth' })
+    }
     const latestQuickReply = useMemo(() => {
         const last = [...messages].reverse().find(item => item.role !== 'user' && item.text)
         if (!last || messages[messages.length - 1]?.id !== last.id) return null
@@ -455,6 +676,46 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
         if (separator < 1) return
         saveAgentPreferences({ model_provider: modelValue.slice(0, separator), model_id: modelValue.slice(separator + 1), thinking_level: levelValue }).catch(err => setError(err.message))
     }
+    const changeSessionModel = async modelValue => {
+        setProviderModel(modelValue)
+        persistPreferences(modelValue, thinkingLevel)
+        if (!session) return
+        const separator = modelValue.indexOf('/')
+        if (separator < 1) return
+        setBusy(true); setError('')
+        try {
+            const value = await setAgentSessionModel(session.id, modelValue.slice(0, separator), modelValue.slice(separator + 1))
+            setSession(value); setThinkingLevel(value.thinking_level || thinkingLevel); await refreshSessions()
+        } catch (err) {
+            setProviderModel(`${session.model_provider}/${session.model_id}`); setError(err.message)
+        } finally { setBusy(false) }
+    }
+    const changeSessionThinking = async levelValue => {
+        setThinkingLevel(levelValue)
+        persistPreferences(providerModel, levelValue)
+        if (!session) return
+        setBusy(true); setError('')
+        try {
+            const value = await setAgentSessionThinking(session.id, levelValue)
+            setSession(value); setThinkingLevel(value.thinking_level || levelValue); await refreshSessions()
+        } catch (err) {
+            setThinkingLevel(session.thinking_level || 'medium'); setError(err.message)
+        } finally { setBusy(false) }
+    }
+    const changeSessionTools = async preset => {
+        const previous = toolPreset
+        setToolPreset(preset)
+        if (!session || preset === 'custom') return
+        const allTools = (session.available_tools || []).map(tool => tool.name)
+        const activeTools = toolPresetNames(allTools)[preset] || []
+        setBusy(true); setError('')
+        try {
+            const value = await setAgentSessionTools(session.id, activeTools)
+            setSession(value); setToolPreset(inferToolPreset(value.active_tools || [], allTools)); await refreshSessions()
+        } catch (err) {
+            setToolPreset(previous); setError(err.message)
+        } finally { setBusy(false) }
+    }
     const toggleModelToolbar = () => {
         setModelToolbarCollapsed(current => {
             const next = !current
@@ -462,18 +723,44 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
             return next
         })
     }
+    const confirmExport = () => {
+        if (!session || !exportConfirmFormat) return
+        const link = document.createElement('a')
+        link.href = agentSessionExportUrl(session.id, exportConfirmFormat)
+        link.download = ''
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        setExportConfirmFormat(null)
+    }
 
     return <div className={`agent-page-layout ${compact ? 'compact' : ''}`.trim()}>
+        <AgentProviderConfig open={providerConfigOpen} onClose={() => setProviderConfigOpen(false)} onChanged={value => { const sorted = [...value].sort((left, right) => Number(right.configured) - Number(left.configured) || `${left.provider}/${left.model_id}`.localeCompare(`${right.provider}/${right.model_id}`)); setModels(sorted); const current = sorted.find(model => `${model.provider}/${model.model_id}` === providerModel); if (!current?.configured) { const first = sorted.find(model => model.configured); if (first) setProviderModel(`${first.provider}/${first.model_id}`) } }} />
+        <AgentResourceConfig open={resourceConfigOpen} onClose={() => setResourceConfigOpen(false)} sessionId={session?.id || ''} onReloaded={() => { fetchAgentResources().then(setResources).catch(() => {}); if (session?.id) refreshSession(session.id).catch(() => {}) }} />
+        {exportConfirmFormat && session ? <div className="agent-export-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setExportConfirmFormat(null) }}>
+            <section className="writer-panel agent-export-dialog" role="dialog" aria-modal="true" aria-label="确认导出会话">
+                <header><div><h3>确认导出 {exportConfirmFormat === 'html' ? 'HTML' : 'JSONL'}</h3><small>导出会包含当前会话的完整消息、工具调用和分支上下文。</small></div><button type="button" onClick={() => setExportConfirmFormat(null)}>关闭</button></header>
+                <dl className="agent-export-summary">
+                    <div><dt>会话</dt><dd>{session.title || session.id}</dd></div>
+                    <div><dt>模型</dt><dd>{session.model_provider}/{session.model_id}</dd></div>
+                    <div><dt>消息</dt><dd>{session.messages?.length || 0} 条</dd></div>
+                    <div><dt>格式</dt><dd>{exportConfirmFormat === 'html' ? '可离线浏览的 HTML 页面' : 'Pi 原始 JSONL 会话文件'}</dd></div>
+                </dl>
+                <div className="writer-notice">确认后浏览器会立即开始下载。JSONL 会保留完整原始记录；请避免分享给不应看到聊天和工具输出的人。</div>
+                <div className="writer-row agent-export-actions"><button type="button" onClick={() => setExportConfirmFormat(null)}>取消</button><button type="button" className="primary" onClick={confirmExport}>确认导出</button></div>
+            </section>
+        </div> : null}
         <section className={`agent-toolbar writer-panel ${modelToolbarCollapsed ? 'collapsed' : 'expanded'}`.trim()}>
             <div className="agent-toolbar-heading">
-                <button type="button" className="agent-toolbar-toggle" aria-expanded={!modelToolbarCollapsed} onClick={toggleModelToolbar}><span><strong>模型与会话设置</strong><small>{session?.model_provider || selectedModel?.provider || '—'}/{session?.model_id || selectedModel?.model_id || '—'} · 思考 {thinkingLevel}</small></span><b aria-hidden="true">{modelToolbarCollapsed ? '展开 ▾' : '收起 ▴'}</b></button>
-                <button type="button" className="primary agent-new-session-button" disabled={busy || session?.is_streaming || !selectedModel?.configured} onClick={() => create(Boolean(session))}>{session ? '＋ 新建全新会话' : '初始化创作会话'}</button>
+                <button type="button" className="agent-toolbar-toggle" aria-expanded={!modelToolbarCollapsed} onClick={toggleModelToolbar}><span><strong>模型与会话设置</strong><small>{session?.model_provider || selectedModel?.provider || '—'}/{session?.model_id || selectedModel?.model_id || '—'} · 思考 {session?.thinking_level || thinkingLevel}</small></span><b aria-hidden="true">{modelToolbarCollapsed ? '展开 ▾' : '收起 ▴'}</b></button>
+                <div className="writer-row"><button type="button" disabled={busy} onClick={() => setProviderConfigOpen(true)}>Provider 凭据</button><button type="button" disabled={busy} onClick={() => setResourceConfigOpen(true)}>资源</button><button type="button" className="primary agent-new-session-button" disabled={busy || session?.is_streaming || !selectedModel?.configured} onClick={() => create(Boolean(session))}>{session ? '＋ 新建全新会话' : '初始化创作会话'}</button></div>
             </div>
             {!modelToolbarCollapsed ? <>
-            <label className="writer-field"><span>模型</span><select value={providerModel} onChange={event => { const value = event.target.value; setProviderModel(value); persistPreferences(value, thinkingLevel) }}>{models.map(model => <option disabled={!model.configured} key={`${model.provider}/${model.model_id}`} value={`${model.provider}/${model.model_id}`}>{model.provider}/{model.model_id}{model.configured ? ' · 已配置' : ' · 未配置'}</option>)}</select></label>
-            <label className="writer-field agent-thinking-select"><span>思考等级</span><select value={thinkingLevel} onChange={event => { const value = event.target.value; setThinkingLevel(value); persistPreferences(providerModel, value) }}>{(capabilities?.thinking_levels || ['medium']).map(value => <option value={value} key={value}>{value}</option>)}</select></label>
+            <label className="writer-field"><span>{session ? '当前会话模型' : '新会话模型'}</span><select value={providerModel} disabled={busy || session?.is_streaming || session?.queue_depth > 0} onChange={event => changeSessionModel(event.target.value)}>{models.map(model => <option disabled={!model.configured} key={`${model.provider}/${model.model_id}`} value={`${model.provider}/${model.model_id}`}>{model.provider}/{model.model_id}{model.configured ? ' · 已配置' : ' · 未配置'}</option>)}</select></label>
+            <label className="writer-field agent-thinking-select"><span>{session ? '当前会话思考等级' : '新会话思考等级'}</span><select value={thinkingLevel} disabled={busy || session?.is_streaming || session?.queue_depth > 0} onChange={event => changeSessionThinking(event.target.value)}>{(capabilities?.thinking_levels || ['medium']).map(value => <option value={value} key={value}>{value}</option>)}</select></label>
+            <label className="writer-field agent-thinking-select"><span>{session ? '当前会话工具' : '新会话工具'}</span><select value={toolPreset} disabled={busy || session?.is_streaming || session?.queue_depth > 0} onChange={event => changeSessionTools(event.target.value)}>{['full', 'default', 'read-only', 'none', ...(toolPreset === 'custom' ? ['custom'] : [])].map(value => <option value={value} key={value}>{toolPresetLabels[value]}</option>)}</select><small>{toolPresetHelp[toolPreset]}{session ? ` · 已激活 ${session.active_tools?.length || 0}/${session.available_tools?.length || 0}` : ''}</small></label>
             <div className="agent-toolbar-action">
-                {session ? <div className="agent-session-controls"><label className="writer-field"><span>当前会话</span><select value={session.id} disabled={busy || session.is_streaming} onChange={event => selectSession(event.target.value).catch(err => setError(err.message))}>{sessions.map(item => <option value={item.id} key={item.id}>{item.title} · {new Date(item.updated_at || item.created_at).toLocaleString()}</option>)}</select></label></div> : null}
+                {session ? <div className="agent-session-controls"><label className="writer-field"><span>当前会话</span><select value={session.id} disabled={busy || session.is_streaming} onChange={event => selectSession(event.target.value).catch(err => setError(err.message))}>{sessions.map(item => <option value={item.id} key={item.id}>{item.title} · {new Date(item.updated_at || item.created_at).toLocaleString()}</option>)}</select></label><div className="writer-row"><button type="button" disabled={busy || session.is_streaming || session.queue_depth > 0} onClick={renameCurrentSession}>重命名</button><button type="button" disabled={busy || session.is_streaming || session.queue_depth > 0} onClick={removeCurrentSession}>删除</button></div></div> : null}
                 <small>{session ? `共 ${sessions.length} 个独立会话；可切换查看，互不继承上下文` : selectedModel?.configured ? '凭据已配置' : '当前模型未配置凭据'}</small>
             </div>
             </> : null}
@@ -481,7 +768,8 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
 
         <div className="agent-workspace unified">
             <main className="agent-chat writer-panel">
-                <div className="agent-chat-header"><div><h3>统一创作会话</h3><small>{connection} · {session?.waiting_approval_count > 0 ? `等待外部覆盖审批 ${session.waiting_approval_count} 项` : session?.status || '未创建'}{session?.queue_depth > 0 ? ` · ${session.queue_depth} 项排队` : ''} · {session?.model_provider || selectedModel?.provider || '—'}/{session?.model_id || selectedModel?.model_id || '—'}</small>{session && <div className="agent-context-usage" title={`动态压缩：普通对话 ${contextUsage.auto_compact_percent || 85}%；大型分析 ${contextUsage.large_task_compact_percent || 80}%；预计本轮接近 ${contextUsage.projected_safety_percent || 90}% 时提前压缩`}><span>上下文 {formatTokens(contextUsage.tokens)} / {formatTokens(contextUsage.effective_limit || 1_000_000)} ({typeof contextUsage.percent === 'number' ? `${contextUsage.percent}%` : '—'})</span><i><b style={{ width: `${contextPercent}%` }} /></i><small>动态压缩：普通 {contextUsage.auto_compact_percent || 85}% · 大型任务 {contextUsage.large_task_compact_percent || 80}% · 预计接近 {contextUsage.projected_safety_percent || 90}% 提前处理</small></div>}</div>{session && <div className="writer-row agent-chat-actions"><label className={`agent-rag-switch ${session.rag_enabled ? 'enabled' : ''}`} title="开启后，每条消息发送前都会自动执行故事检索"><input type="checkbox" checked={Boolean(session.rag_enabled)} disabled={busy || session.is_streaming} onChange={async event => { const enabled = event.target.checked; setBusy(true); try { setSession(await setAgentSessionRag(session.id, enabled)); await refreshSessions() } catch (err) { setError(err.message) } finally { setBusy(false) } }} /><span aria-hidden="true" /><strong>本会话自动 RAG</strong></label><label className={`agent-rag-switch agent-auto-approve-switch ${session.auto_approve ? 'enabled' : ''}`} title="仅对项目与软件目录之外的文件覆盖审批生效"><input type="checkbox" checked={Boolean(session.auto_approve)} disabled={busy} onChange={async event => { const enabled = event.target.checked; if (enabled && !window.confirm('开启后，项目与软件目录之外的文件覆盖也会自动确认。\n\n这可能改写外部文件，确认开启吗？')) return; setBusy(true); try { setSession(await setAgentSessionAutoApprove(session.id, enabled)); await Promise.all([refreshSessions(), refreshApprovals()]) } catch (err) { setError(err.message) } finally { setBusy(false) } }} /><span aria-hidden="true" /><strong>自动审批外部覆盖</strong></label><button disabled={!session.is_streaming} onClick={() => abortAgentSession(session.id)}>中止</button><button disabled={busy || session.is_streaming || session.is_compacting} onClick={compactContext}>{session.is_compacting ? '正在压缩…' : '立即压缩上下文'}</button></div>}</div>
+                <div className="agent-chat-header"><div><h3>统一创作会话</h3><small>{connection} · {session?.waiting_approval_count > 0 ? `等待外部覆盖审批 ${session.waiting_approval_count} 项` : session?.status || '未创建'}{session?.queue_depth > 0 ? ` · ${session.queue_depth} 项排队` : ''} · {session?.model_provider || selectedModel?.provider || '—'}/{session?.model_id || selectedModel?.model_id || '—'}</small>{session && <div className="agent-context-usage" title={`动态压缩：普通对话 ${contextUsage.auto_compact_percent || 85}%；大型分析 ${contextUsage.large_task_compact_percent || 80}%；预计本轮接近 ${contextUsage.projected_safety_percent || 90}% 时提前压缩`}><div className="agent-context-line"><span>上下文 {formatTokens(contextUsage.tokens)} / {formatTokens(contextUsage.effective_limit || 1_000_000)} ({typeof contextUsage.percent === 'number' ? `${contextUsage.percent}%` : '—'})</span><div className="agent-export-mini-actions"><button type="button" title="导出 HTML" onClick={() => setExportConfirmFormat('html')}>HTML</button><button type="button" title="导出 JSONL" onClick={() => setExportConfirmFormat('jsonl')}>JSONL</button></div></div><i><b style={{ width: `${contextPercent}%` }} /></i><small>动态压缩：普通 {contextUsage.auto_compact_percent || 85}% · 大型任务 {contextUsage.large_task_compact_percent || 80}% · 预计接近 {contextUsage.projected_safety_percent || 90}% 提前处理</small></div>}</div>{session && <div className="writer-row agent-chat-actions"><label className={`agent-rag-switch ${session.rag_enabled ? 'enabled' : ''}`} title="开启后，每条消息发送前都会自动执行故事检索"><input type="checkbox" checked={Boolean(session.rag_enabled)} disabled={busy || session.is_streaming} onChange={async event => { const enabled = event.target.checked; setBusy(true); try { setSession(await setAgentSessionRag(session.id, enabled)); await refreshSessions() } catch (err) { setError(err.message) } finally { setBusy(false) } }} /><span aria-hidden="true" /><strong>本会话自动 RAG</strong></label><label className={`agent-rag-switch agent-auto-approve-switch ${session.auto_approve ? 'enabled' : ''}`} title="仅对项目与软件目录之外的文件覆盖审批生效"><input type="checkbox" checked={Boolean(session.auto_approve)} disabled={busy} onChange={async event => { const enabled = event.target.checked; if (enabled && !window.confirm('开启后，项目与软件目录之外的文件覆盖也会自动确认。\n\n这可能改写外部文件，确认开启吗？')) return; setBusy(true); try { setSession(await setAgentSessionAutoApprove(session.id, enabled)); await Promise.all([refreshSessions(), refreshApprovals()]) } catch (err) { setError(err.message) } finally { setBusy(false) } }} /><span aria-hidden="true" /><strong>自动审批外部覆盖</strong></label><button disabled={!session.is_streaming} onClick={() => abortAgentSession(session.id)}>中止</button><button disabled={busy || (!session.is_compacting && session.is_streaming)} onClick={compactContext}>{session.is_compacting ? '停止压缩' : '压缩上下文'}</button></div>}</div>
+                {session ? <AgentBranchNavigator tree={session.branch_tree || []} activeLeafId={session.active_leaf_id} disabled={busy || session.is_streaming || session.queue_depth > 0} onSelect={entryId => navigateBranch(entryId, false)} /> : null}
                 {currentApprovals.length > 0 && <section className="agent-inline-approvals" aria-label="当前会话待审批">
                     <div className="agent-panel-title"><h3>外部文件覆盖审批</h3><span>{currentApprovals.length}</span></div>
                     {currentApprovals.map(item => {
@@ -529,11 +817,14 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
                     <small>清理只删除失败任务记录，不影响当前 Agent 会话与聊天内容。</small>
                 </section>}
                 {error && <div className="writer-notice error">{error}</div>}
+                {commandNotice ? <div className="writer-notice agent-command-notice"><span>{commandNotice}</span><button type="button" aria-label="关闭命令提示" onClick={() => setCommandNotice('')}>×</button></div> : null}
                 <div className="agent-messages-shell">
+                {messages.length > 6 ? <nav className="agent-minimap" aria-label="会话位置导航"><i style={{ top: `${scrollRatio * 100}%` }} />{messages.map((item, index) => <button type="button" key={item.id} className={`role-${item.role}`} style={{ top: `${messages.length === 1 ? 0 : index / (messages.length - 1) * 100}%` }} title={`${index + 1}. ${item.role} · ${preview(item.text || item.thinking || item.toolName, 48)}`} onClick={() => jumpToMessageRatio(messages.length === 1 ? 0 : index / (messages.length - 1))} />)}</nav> : null}
                 <div className="agent-messages" ref={messagesRef} onScroll={trackMessageScroll}>
                     {!messages.length && !streaming && <p className="muted">创建会话后，可以让 Agent 查询故事状态、检索设定、规划、起草和审查。手动模式等待你确认；自动审批开启后默认确认全部审批，但仍严格等待每项执行完成后再继续。</p>}
-                    {messages.map(item => {
-                        if (item.role === 'user') return <details className="agent-message-fold agent-user-input" key={item.id}><summary><span>你的输入</span><small>{preview(item.text)}</small></summary><pre>{item.text}</pre></details>
+                    {messages.map((item, messageIndex) => {
+                        const previousEntryId = messageIndex > 0 ? messages[messageIndex - 1]?.entryId : ''
+                        if (item.role === 'user') return <details className="agent-message-fold agent-user-input" key={item.id}><summary><span>你的输入</span><small>{preview(item.text)}</small></summary><pre>{item.text}</pre>{item.entryId && !session?.is_streaming ? <div className="writer-row"><button type="button" disabled={busy} onClick={() => forkBranch(item.entryId)}>从此前创建独立会话</button><button type="button" disabled={busy || !previousEntryId || session?.active_leaf_id === previousEntryId} title={previousEntryId ? '保留当前会话中的其他分支，并回到这条输入之前继续' : '第一条输入之前没有可导航节点'} onClick={() => navigateBranch(previousEntryId)}>在当前会话从此前继续</button><button type="button" disabled={busy || !previousEntryId || session?.active_leaf_id === previousEntryId} onClick={() => editBranch(item, previousEntryId)}>编辑并重试</button></div> : null}</details>
                         if (item.role === 'toolResult') return <details className="agent-message-fold agent-tool-fold" key={item.id}><summary><span>工具输出 · {item.toolName || 'unknown'}</span><small>{preview(item.text)} · 点击展开</small></summary><pre>{item.text}</pre></details>
                         return <div className={`agent-message-group role-${item.role}`} key={item.id}>
                             {item.thinking && <details className="agent-message-fold agent-thinking"><summary><span>思考过程</span><small>{item.thinking.length} 字符 · 点击展开</small></summary><pre>{item.thinking}</pre></details>}
@@ -556,8 +847,8 @@ export default function AgentPanel({ initialSessionId = '', compact = false, wor
                 {showJumpToLatest ? <button type="button" className="agent-jump-latest" onClick={() => scrollToLatest('smooth')} aria-label="跳转到会话底部">↓ 回到最新</button> : null}
                 </div>
                 {(session?.processing_logs || []).length ? <details className="agent-events"><summary>持久化关键处理日志（{session.processing_logs.length}）</summary>{session.processing_logs.map(item => <details className="agent-message-fold agent-tool-fold" key={item.id}><summary><span>{item.event_type}</span><small>{item.created_at ? new Date(item.created_at).toLocaleString() : ''} · 点击展开</small></summary><pre>{JSON.stringify(item.payload || {}, null, 2)}</pre></details>)}</details> : null}
-                <label className="writer-field agent-composer"><span>发送任务</span><textarea rows={7} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send() } }} placeholder="引用正文会先放在这里。请在 [我的问题] 下补充想讨论的细节，确认后再发送。" /></label>
-                <div className="writer-row agent-composer-actions"><button className="primary" disabled={busy || !session || !composerReady(input)} onClick={send}>发送给 Agent</button><small className="muted">{input.includes('[我的问题]') && !composerReady(input) ? '请先在 [我的问题] 下补充内容' : 'Ctrl+Enter 发送；运行中再次发送会排队'}</small></div>
+                <label className="writer-field agent-composer"><span>发送任务</span><div className="agent-composer-input"><textarea rows={7} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (slashQuery !== undefined && slashCommands.length) { if (event.key === 'ArrowDown') { event.preventDefault(); setSlashSelection(current => (current + 1) % slashCommands.length); return } if (event.key === 'ArrowUp') { event.preventDefault(); setSlashSelection(current => (current - 1 + slashCommands.length) % slashCommands.length); return } if (event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey && !event.metaKey)) { event.preventDefault(); void chooseSlashCommand(slashCommands[slashSelection] || slashCommands[0]); return } if (event.key === 'Escape') { event.preventDefault(); setInput(''); return } } if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send() } }} placeholder="输入 / 查看系统命令、Prompt Templates 和 Skills；Ctrl+Enter 发送。" />{slashQuery !== undefined && slashCommands.length ? <div className="agent-slash-menu" role="listbox" aria-label="Pi 命令"><header><strong>Pi / 命令</strong><small>↑↓ 选择 · Enter/Tab 执行</small></header>{slashCommands.map((item, index) => <button type="button" role="option" aria-selected={index === slashSelection} className={index === slashSelection ? 'selected' : ''} key={`${item.kind}:${item.name}`} onMouseDown={event => event.preventDefault()} onClick={() => void chooseSlashCommand(item)}><span><strong>/{item.name}</strong><small>{item.description}</small></span><em>{item.kind === 'builtin' ? '系统' : item.kind === 'skill' ? 'Skill' : '模板'}</em></button>)}</div> : null}</div></label>
+                <div className="writer-row agent-composer-actions">{session?.is_streaming ? <label className="writer-field agent-streaming-message-mode"><span>运行中发送方式</span><select value={streamingMessageMode} disabled={busy} onChange={event => setStreamingMessageMode(event.target.value as 'steer' | 'followUp')}><option value="followUp">运行结束后继续</option><option value="steer">当前轮结束后引导</option></select></label> : null}<button className="primary" disabled={busy || (!session && !input.trim().startsWith('/')) || !composerReady(input)} onClick={send}>{session?.is_streaming ? streamingMessageMode === 'steer' ? '发送引导' : '追加后续' : '发送给 Agent'}</button><small className="muted">{input.includes('[我的问题]') && !composerReady(input) ? '请先在 [我的问题] 下补充内容' : session?.is_streaming ? streamingMessageMode === 'steer' ? '当前助手轮结束后注入，引导同一次运行' : '当前运行完全结束后自动开始后续任务' : 'Ctrl+Enter 发送；新任务会进入服务端队列'}</small></div>
                 <details className="agent-events"><summary>运行事件与关键处理日志（{events.length}）</summary>{events.slice(-30).map(event => {
                     const label = `${event.type} ${event.data?.tool_name || event.data?.error || ''}`.trim()
                     if (event.type === 'tool.completed' || event.type === 'tool.updated') return <details className="agent-message-fold agent-tool-fold" key={event.id}><summary><span>{label}</span><small>点击查看工具输出与记忆处理日志</small></summary><pre>{JSON.stringify(event.data?.result || event.data?.partial_result || event.data, null, 2)}</pre></details>

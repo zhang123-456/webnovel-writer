@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { randomUUID } from 'node:crypto'
 import { isAbsolute, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { WriterStore } from '../server/writer-store.js'
@@ -13,9 +14,12 @@ const sessionBody = z.object({
   thinkingLevel: z.enum(THINKING_LEVELS).optional(),
   title: z.string().max(120).optional(),
   fresh: z.boolean().optional(),
+  active_tools: z.array(z.string().min(1).max(120)).max(100).optional(),
 }).strict()
 const messageBody = z.object({ message: z.string().min(1).max(100_000) }).strict()
+const renameBody = z.object({ title: z.string().min(1).max(120) }).strict()
 const compactBody = z.object({ instructions: z.string().max(2_000).optional() }).strict()
+const branchBody = z.object({ entry_id: z.string().min(1).max(200) }).strict()
 const approvalBody = z.object({
   action: z.enum(['approve', 'reject']),
   missed_node_resolution: z.enum(['accept_deviation', 'defer_next_chapter']).optional(),
@@ -28,6 +32,17 @@ const approvalBody = z.object({
     reason: z.string().max(2_000).optional(),
   }).strict()).max(100).optional(),
 }).strict()
+const providerApiKeyBody = z.object({ api_key: z.string().min(1).max(20_000) }).strict()
+const oauthInputBody = z.object({ token: z.string().uuid(), value: z.string().min(1).max(20_000) }).strict()
+const modelsConfigBody = z.record(z.string(), z.unknown())
+const modelSettingsBody = z.object({ enabled_models: z.array(z.string().max(300)).max(200).optional(), default_provider: z.string().max(120).optional(), default_model: z.string().max(300).optional(), default_thinking_level: z.enum(THINKING_LEVELS).optional() }).strict()
+const modelConfigOperationBody = z.object({ provider_name: z.string().min(1).max(120), provider: z.record(z.string(), z.unknown()), model: z.record(z.string(), z.unknown()).optional() }).strict()
+const skillBody = z.object({ file_path: z.string().min(1).max(2_000), enabled: z.boolean() }).strict()
+const pluginBody = z.object({ action: z.enum(['install', 'remove', 'update', 'disable', 'enable']), source: z.string().max(500).optional(), scope: z.enum(['global', 'project']).optional() }).strict()
+const resourceReloadBody = z.object({ session_id: z.string().max(200).optional() }).strict()
+const modelBody = z.object({ provider: z.string().min(1).max(100), model_id: z.string().min(1).max(300) }).strict()
+const thinkingBody = z.object({ thinking_level: z.enum(THINKING_LEVELS) }).strict()
+const toolsBody = z.object({ active_tools: z.array(z.string().min(1).max(120)).max(100) }).strict()
 const ragBody = z.object({ enabled: z.boolean() }).strict()
 const autoApproveBody = z.object({ enabled: z.boolean() }).strict()
 
@@ -47,7 +62,13 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data
 }
 
+function contentDisposition(fileName: string): string {
+  const fallback = fileName.replace(/[^\x20-\x7E]|["\\;\r\n]/g, '_') || 'session-export'
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(fileName).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)}`
+}
+
 export function registerAgentRoutes(app: FastifyInstance, service: PiSessionService, writer: WriterStore, csrf: string, approvalRuntime: ApprovalRuntime = {}): void {
+  const oauthInputs = new Map<string, { provider: string; resolve: (value: string) => void; reject: (error: Error) => void }>()
   const secured = (request: { headers: Record<string, unknown> }) => {
     if (request.headers['x-csrf-token'] !== csrf) throw new AgentError('agent_forbidden', 'CSRF token invalid', 403)
   }
@@ -122,17 +143,103 @@ export function registerAgentRoutes(app: FastifyInstance, service: PiSessionServ
 
   app.get('/api/agent/capabilities', () => service.capabilities())
   app.get('/api/agent/models', () => service.models())
+  app.get('/api/agent/providers', () => service.providers())
+  app.get('/api/agent/model-settings', () => service.modelSettings())
+  app.put('/api/agent/model-settings', async request => { secured(request); return service.saveModelSettings(parse(modelSettingsBody, request.body)) })
+  app.get('/api/agent/model-catalog', request => { const query = request.query as Record<string, unknown>; return service.modelCatalog(String(query.q || '').slice(0, 120), String(query.provider || '').slice(0, 120) || undefined, String(query.base_url || '').slice(0, 500) || undefined, Number(query.limit || 30)) })
+  app.get('/api/agent/resources', () => service.resources())
+  app.get('/api/agent/plugins', () => service.plugins())
+  app.post('/api/agent/plugins', async request => { secured(request); const body = parse(pluginBody, request.body); return service.managePlugin(body.action, body.source, body.scope || 'global') })
+  app.patch('/api/agent/skills', async request => { secured(request); const body = parse(skillBody, request.body); return service.setSkillEnabled(body.file_path, body.enabled) })
+  app.post('/api/agent/resources/reload', async request => { secured(request); const body = parse(resourceReloadBody, request.body); return service.reloadResources(body.session_id) })
+  app.get('/api/agent/models-config', () => service.modelsConfig())
+  app.put('/api/agent/models-config', async request => { secured(request); return service.saveModelsConfig(parse(modelsConfigBody, request.body)) })
+  app.post('/api/agent/models-config/discover', async request => { secured(request); const body = parse(modelConfigOperationBody, request.body); return service.discoverModels(body.provider_name, body.provider) })
+  app.post('/api/agent/models-config/test', async request => { secured(request); const body = parse(modelConfigOperationBody, request.body); if (!body.model) throw new AgentError('agent_bad_request', 'model 不能为空', 400); return service.testModelConfig(body.provider_name, body.provider, body.model) })
+  app.post('/api/agent/providers/:provider/api-key', async request => { secured(request); return service.configureProviderApiKey((request.params as { provider: string }).provider, parse(providerApiKeyBody, request.body).api_key) })
+  app.post('/api/agent/providers/:provider/oauth/input', async request => {
+    secured(request)
+    const provider = (request.params as { provider: string }).provider, body = parse(oauthInputBody, request.body), pending = oauthInputs.get(body.token)
+    if (!pending) throw new AgentError('agent_session_not_found', 'OAuth 登录请求已结束或不存在', 404)
+    if (pending.provider !== provider) throw new AgentError('agent_bad_request', 'OAuth 登录令牌与 Provider 不匹配', 400)
+    oauthInputs.delete(body.token); pending.resolve(body.value)
+    return { success: true, provider }
+  })
+  app.get('/api/agent/providers/:provider/oauth/events', (request, reply) => {
+    const provider = (request.params as { provider: string }).provider
+    if ((request.query as Record<string, unknown>).csrf !== csrf) throw new AgentError('agent_forbidden', 'CSRF token invalid', 403)
+    reply.hijack()
+    reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
+    let closed = false
+    const abort = new AbortController(), activeTokens = new Set<string>()
+    const send = (data: Record<string, unknown>) => { if (!closed) reply.raw.write(`data: ${JSON.stringify(data)}\n\n`) }
+    const requestInput = (prompt: { type: string; message: string; placeholder?: string; options?: readonly { id: string; label: string; description?: string }[] }) => {
+      const token = randomUUID(); activeTokens.add(token)
+      const promise = new Promise<string>((resolveInput, rejectInput) => oauthInputs.set(token, {
+        provider,
+        resolve: value => { activeTokens.delete(token); oauthInputs.delete(token); resolveInput(value) },
+        reject: error => { activeTokens.delete(token); oauthInputs.delete(token); rejectInput(error) },
+      }))
+      send(prompt.type === 'select'
+        ? { type: 'select_request', message: prompt.message, options: prompt.options || [], token }
+        : { type: 'prompt_request', prompt_type: prompt.type, message: prompt.message, placeholder: prompt.placeholder || null, token })
+      return { token, promise }
+    }
+    let pendingManual: { token: string; promise: Promise<string> } | undefined
+    const manualInput = () => {
+      if (!pendingManual) {
+        pendingManual = requestInput({ type: 'manual_code', message: '粘贴授权回调 URL 或认证码' })
+        pendingManual.promise.finally(() => { pendingManual = undefined }).catch(() => {})
+      }
+      return pendingManual
+    }
+    const cleanup = () => {
+      for (const token of activeTokens) { oauthInputs.get(token)?.reject(new Error('Login cancelled')); oauthInputs.delete(token) }
+      activeTokens.clear()
+    }
+    reply.raw.on('close', () => { closed = true; abort.abort(); cleanup() })
+    void service.loginProviderOAuth(provider, {
+      signal: abort.signal,
+      prompt: async prompt => {
+        const input = prompt.type === 'manual_code' ? manualInput() : requestInput(prompt)
+        return input.promise
+      },
+      notify: event => {
+        if (event.type === 'auth_url') {
+          const input = manualInput(); send({ type: 'auth', url: event.url, instructions: event.instructions || null, token: input.token })
+        } else if (event.type === 'device_code') send({ type: 'device_code', userCode: event.userCode, verificationUri: event.verificationUri, intervalSeconds: event.intervalSeconds || null, expiresInSeconds: event.expiresInSeconds || null })
+        else send({ type: 'progress', message: event.message, ...('links' in event && event.links ? { links: event.links } : {}) })
+      },
+    }).then(() => send({ type: 'success' })).catch(error => {
+      const message = error instanceof Error ? error.message : String(error)
+      send(message === 'Login cancelled' ? { type: 'cancelled' } : { type: 'error', message })
+    }).finally(() => { cleanup(); if (!closed) { closed = true; reply.raw.end() } })
+  })
+  app.delete('/api/agent/providers/:provider/credential', async request => { secured(request); return service.logoutProvider((request.params as { provider: string }).provider) })
   app.get('/api/agent/sessions', request => service.list(Number((request.query as Record<string, unknown>).limit || 50)))
   app.post('/api/agent/sessions', async request => { secured(request); return service.create(parse(sessionBody, request.body)) })
   app.get('/api/agent/sessions/:id', request => service.get((request.params as { id: string }).id))
+  app.patch('/api/agent/sessions/:id', async request => { secured(request); return service.rename((request.params as { id: string }).id, parse(renameBody, request.body).title) })
   app.delete('/api/agent/sessions/:id', async request => { secured(request); await service.remove((request.params as { id: string }).id); return { deleted: true } })
   app.post('/api/agent/sessions/:id/messages', async request => { secured(request); return service.prompt((request.params as { id: string }).id, parse(messageBody, request.body).message) })
+  app.put('/api/agent/sessions/:id/model', async request => { const id = (request.params as { id: string }).id; secured(request); const body = parse(modelBody, request.body); return service.setModel(id, body.provider, body.model_id) })
+  app.put('/api/agent/sessions/:id/thinking', async request => { const id = (request.params as { id: string }).id; secured(request); return service.setThinkingLevel(id, parse(thinkingBody, request.body).thinking_level) })
+  app.put('/api/agent/sessions/:id/tools', async request => { const id = (request.params as { id: string }).id; secured(request); return service.setTools(id, parse(toolsBody, request.body).active_tools) })
   app.put('/api/agent/sessions/:id/rag', async request => { secured(request); return service.setRagEnabled((request.params as { id: string }).id, parse(ragBody, request.body).enabled) })
   app.put('/api/agent/sessions/:id/auto-approve', async request => { secured(request); return service.setAutoApprove((request.params as { id: string }).id, parse(autoApproveBody, request.body).enabled) })
   app.post('/api/agent/sessions/:id/steer', async request => { secured(request); await service.steer((request.params as { id: string }).id, parse(messageBody, request.body).message); return { accepted: true } })
   app.post('/api/agent/sessions/:id/follow-up', async request => { secured(request); await service.followUp((request.params as { id: string }).id, parse(messageBody, request.body).message); return { accepted: true } })
   app.post('/api/agent/sessions/:id/abort', async request => { secured(request); await service.abort((request.params as { id: string }).id); return { aborted: true } })
   app.post('/api/agent/sessions/:id/compact', async request => { secured(request); await service.compact((request.params as { id: string }).id, parse(compactBody, request.body).instructions); return { compacted: true } })
+  app.post('/api/agent/sessions/:id/abort-compaction', async request => { secured(request); await service.abortCompaction((request.params as { id: string }).id); return { aborted: true } })
+  app.get('/api/agent/sessions/:id/export', async (request, reply) => {
+    const id = (request.params as { id: string }).id, format = String((request.query as Record<string, unknown>).format || 'html') === 'jsonl' ? 'jsonl' as const : 'html' as const
+    const exported = await service.exportSession(id, format)
+    reply.header('Content-Type', exported.content_type).header('Content-Disposition', contentDisposition(exported.file_name)).header('Cache-Control', 'no-cache').header('X-Content-Type-Options', 'nosniff')
+    return reply.send(exported.content)
+  })
+  app.post('/api/agent/sessions/:id/navigate', async request => { secured(request); return service.navigate((request.params as { id: string }).id, parse(branchBody, request.body).entry_id) })
+  app.post('/api/agent/sessions/:id/fork', async request => { secured(request); return service.fork((request.params as { id: string }).id, parse(branchBody, request.body).entry_id) })
 
   app.get('/api/agent/sessions/:id/events', (request, reply) => {
     const id = (request.params as { id: string }).id

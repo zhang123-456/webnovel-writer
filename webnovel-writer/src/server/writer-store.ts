@@ -27,6 +27,7 @@ export interface StoredAgentSession {
   updated_at: string
   rag_enabled: number
   auto_approve?: number
+  active_tools?: string[] | null
 }
 
 export interface StoredApproval {
@@ -89,6 +90,7 @@ export class WriterStore {
     const sessionColumns = new Set((this.db.prepare('PRAGMA table_info(agent_sessions)').all() as Array<{ name: string }>).map(column => column.name))
     if (!sessionColumns.has('rag_enabled')) this.db.exec('ALTER TABLE agent_sessions ADD COLUMN rag_enabled INTEGER NOT NULL DEFAULT 0')
     if (!sessionColumns.has('auto_approve')) this.db.exec('ALTER TABLE agent_sessions ADD COLUMN auto_approve INTEGER NOT NULL DEFAULT 0')
+    if (!sessionColumns.has('active_tools_json')) this.db.exec('ALTER TABLE agent_sessions ADD COLUMN active_tools_json TEXT')
   }
 
   settings(): Record<string, unknown> {
@@ -165,14 +167,15 @@ export class WriterStore {
   }
 
   upsertAgentSession(value: StoredAgentSession): void {
-    this.db.prepare(`INSERT INTO agent_sessions(id,project_root,session_file,mode,status,model_provider,model_id,thinking_level,title,last_error,created_at,updated_at,rag_enabled,auto_approve) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    this.db.prepare(`INSERT INTO agent_sessions(id,project_root,session_file,mode,status,model_provider,model_id,thinking_level,title,last_error,created_at,updated_at,rag_enabled,auto_approve,active_tools_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET session_file=excluded.session_file,status=excluded.status,
       model_provider=excluded.model_provider,model_id=excluded.model_id,
       thinking_level=excluded.thinking_level,title=excluded.title,last_error=excluded.last_error,
-      updated_at=excluded.updated_at,rag_enabled=excluded.rag_enabled,auto_approve=excluded.auto_approve`).run(
+      updated_at=excluded.updated_at,rag_enabled=excluded.rag_enabled,auto_approve=excluded.auto_approve,active_tools_json=excluded.active_tools_json`).run(
       value.id, value.project_root, value.session_file, value.mode, value.status,
       value.model_provider, value.model_id, value.thinking_level, value.title,
       value.last_error, value.created_at, value.updated_at, value.rag_enabled || 0, value.auto_approve || 0,
+      value.active_tools === undefined ? null : JSON.stringify(value.active_tools),
     )
   }
 
@@ -184,13 +187,27 @@ export class WriterStore {
     this.db.prepare('UPDATE agent_sessions SET auto_approve=?,updated_at=? WHERE id=?').run(enabled ? 1 : 0, new Date().toISOString(), id)
   }
 
+  setAgentSessionTools(id: string, toolNames: string[]): void {
+    this.db.prepare('UPDATE agent_sessions SET active_tools_json=?,updated_at=? WHERE id=?').run(JSON.stringify(toolNames), new Date().toISOString(), id)
+  }
+
+  private agentSessionRow(row: Record<string, unknown> | undefined): StoredAgentSession | undefined {
+    if (!row) return undefined
+    let activeTools: string[] | null = null
+    if (typeof row.active_tools_json === 'string' && row.active_tools_json) {
+      try { const parsed = JSON.parse(row.active_tools_json); if (Array.isArray(parsed)) activeTools = parsed.map(String) } catch { activeTools = null }
+    }
+    const value = { ...row, active_tools: activeTools, active_tools_json: undefined } as unknown as StoredAgentSession
+    return value
+  }
+
   agentSession(id: string): StoredAgentSession | undefined {
-    return this.db.prepare('SELECT * FROM agent_sessions WHERE id=?').get(id) as unknown as StoredAgentSession | undefined
+    return this.agentSessionRow(this.db.prepare('SELECT * FROM agent_sessions WHERE id=?').get(id) as Record<string, unknown> | undefined)
   }
 
   agentSessions(projectRoot: string, limit = 50): StoredAgentSession[] {
-    return this.db.prepare('SELECT * FROM agent_sessions WHERE project_root=? ORDER BY updated_at DESC LIMIT ?')
-      .all(projectRoot, limit) as unknown as StoredAgentSession[]
+    return (this.db.prepare('SELECT * FROM agent_sessions WHERE project_root=? ORDER BY updated_at DESC LIMIT ?')
+      .all(projectRoot, limit) as Array<Record<string, unknown>>).map(row => this.agentSessionRow(row)!) as StoredAgentSession[]
   }
 
   deleteAgentSession(id: string): void {

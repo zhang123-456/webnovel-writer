@@ -715,6 +715,38 @@ test('stores DeepSeek key outside SQLite, updates agent auth and tests configure
   } finally { await app.close() }
 })
 
+test('builds a bounded style sample from the current finalized novel manuscript', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'webnovel-style-sample-'))
+  const dataDir = join(projectRoot, '.webnovel')
+  await mkdir(dataDir); await mkdir(join(projectRoot, '.story-system')); await mkdir(join(projectRoot, '正文'))
+  await writeFile(join(dataDir, 'state.json'), JSON.stringify({ title: 'Style sample test' }))
+  const app = await createApp({ projectRoot, staticDir: join(projectRoot, 'missing'), writer: true, agentBackend: new FakeAgentBackend(), secretStore: new MemorySecretStore() })
+  try {
+    const empty = await app.inject({ method: 'GET', url: '/api/writer/style-sample' })
+    assert.equal(empty.statusCode, 409)
+    const chapterOne = '# 第1章 山门逆响\n\n山门外的钟声逆着夜风响起。顾川停下脚步，指尖按住怀中残卷，听见黑暗里传来第二声钟鸣。他压低呼吸，没有立刻推门，只将目光落向石阶尽头那盏忽明忽暗的灯。'.repeat(3)
+    const chapterTwo = '# 第2章 残卷代价\n\n残卷展开时，顾川先闻到旧纸受潮后的苦味。下一瞬，昨日同师父对坐的画面从记忆里淡去，他攥紧拳心，把突如其来的空落压回胸口，继续沿着血迹追向后山。'.repeat(3)
+    await writeFile(join(projectRoot, '正文', '第001章_山门逆响.md'), chapterOne)
+    await writeFile(join(projectRoot, '正文', '第002章_残卷代价.md'), chapterTwo)
+    const response = await app.inject({ method: 'GET', url: '/api/writer/style-sample' })
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.json().chapter_count, 2)
+    assert.equal(response.json().source_label, '当前小说正文（2章）')
+    assert.match(response.json().sample, /山门逆响/)
+    assert.match(response.json().sample, /残卷代价/)
+    assert.equal(response.json().sample.length <= 58_000, true)
+    const selected = await app.inject({ method: 'GET', url: '/api/writer/style-sample?chapters=2' })
+    assert.equal(selected.statusCode, 200)
+    assert.equal(selected.json().chapter_count, 1)
+    assert.match(selected.json().sample, /残卷代价/)
+    assert.equal(selected.json().sample.includes('山门逆响'), false)
+    const missing = await app.inject({ method: 'GET', url: '/api/writer/style-sample?chapters=99' })
+    assert.equal(missing.statusCode, 409)
+    const invalid = await app.inject({ method: 'GET', url: '/api/writer/style-sample?chapters=bad' })
+    assert.equal(invalid.statusCode, 400)
+  } finally { await app.close() }
+})
+
 test('restores Pi Agent model and thinking preferences after server restart', async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), 'webnovel-agent-preferences-'))
   const dataDir = join(projectRoot, '.webnovel')

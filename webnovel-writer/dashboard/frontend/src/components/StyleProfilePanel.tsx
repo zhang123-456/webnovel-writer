@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchWriterStyleProfile, fetchWriterWorkflow, fetchWriterWorkflows, saveWriterStyleProfile, startWriterWorkflow } from '../api.js'
+import { fetchWriterChapters, fetchWriterStyleProfile, fetchWriterStyleSample, fetchWriterWorkflow, fetchWriterWorkflows, saveWriterStyleProfile, startWriterWorkflow } from '../api.js'
 
 const EMPTY_PROFILE = {
     name: '默认文风', summary: '', narrative_voice: '', sentence_rhythm: '', dialogue_style: '',
@@ -15,6 +15,12 @@ const FIELDS = {
 
 const STYLE_WORKFLOW_KEY = 'webnovel-writer.workflow.style-profile'
 
+function defaultStyleChapters(chapters) {
+    const values = chapters.map(item => Number(item.chapter)).filter(value => Number.isInteger(value) && value > 0).sort((left, right) => left - right)
+    if (values.length <= 5) return values
+    return [...new Set([values[0], values[1], values[Math.floor(values.length / 2)], values[values.length - 2], values[values.length - 1]])].filter(Boolean).sort((left, right) => left - right)
+}
+
 function Field({ label, children }) {
     return <label className="writer-field"><span>{label}</span>{children}</label>
 }
@@ -22,8 +28,8 @@ function Field({ label, children }) {
 export default function StyleProfilePanel() {
     const [profile, setProfile] = useState<any>(EMPTY_PROFILE)
     const [sample, setSample] = useState('')
-    const [question, setQuestion] = useState('')
-    const [history, setHistory] = useState<any[]>([])
+    const [chapters, setChapters] = useState<any[]>([])
+    const [selectedChapters, setSelectedChapters] = useState<number[]>([])
     const [workflow, setWorkflow] = useState<any>(null)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
@@ -33,6 +39,12 @@ export default function StyleProfilePanel() {
     useEffect(() => {
         let cancelled = false
         fetchWriterStyleProfile().then(value => { if (!cancelled) setProfile({ ...EMPTY_PROFILE, ...value }) }).catch(err => { if (!cancelled) setError(err.message) })
+        fetchWriterChapters().then(value => {
+            if (cancelled) return
+            const manuscriptChapters = value.filter(item => item.has_manuscript === true || item.source === 'manuscript')
+            setChapters(manuscriptChapters)
+            setSelectedChapters(defaultStyleChapters(manuscriptChapters))
+        }).catch(() => {})
         const restore = async () => {
             const cachedId = sessionStorage.getItem(STYLE_WORKFLOW_KEY) || ''
             let record: any = null
@@ -41,17 +53,10 @@ export default function StyleProfilePanel() {
             }
             if (!record) {
                 const records = await fetchWriterWorkflows(100)
-                record = records.find(item => ['style_learn', 'style_discuss'].includes(item.type) && ['queued', 'running', 'awaiting_user'].includes(item.status)) || null
+                record = records.find(item => item.type === 'style_learn' && ['queued', 'running', 'awaiting_user'].includes(item.status)) || null
             }
-            if (cancelled || !record) return
+            if (cancelled || !record || record.type !== 'style_learn') return
             setWorkflow(record)
-            if (record.type === 'style_discuss') {
-                const restored: any[] = []
-                if (record.request?.instruction) restored.push({ role: 'user', content: record.request.instruction, id: `${record.id}-question` })
-                if (record.result?.reply) restored.push({ role: 'assistant', content: record.result.reply, id: `${record.id}-reply` })
-                if (restored.length) setHistory(restored)
-                if (record.status === 'completed') handled.current.add(record.id)
-            }
         }
         restore().catch(() => {})
         return () => { cancelled = true }
@@ -74,9 +79,6 @@ export default function StyleProfilePanel() {
             setProfile({ ...EMPTY_PROFILE, ...workflow.result.profile })
             setMessage(`文风学习完成：${workflow.result.profile.name || '当前文风'}`)
         }
-        if (workflow.type === 'style_discuss' && workflow.result?.reply) {
-            setHistory(current => [...current, { role: 'assistant', content: workflow.result.reply, id: `${workflow.id}-reply` }])
-        }
     }, [workflow])
 
     const start = async body => {
@@ -91,13 +93,20 @@ export default function StyleProfilePanel() {
         start({ type: 'style_learn', payload: { sample: sample.trim().slice(0, 60_000), source_label: '文风档案分页样本' } })
     }
 
-    const discuss = () => {
-        const content = question.trim()
-        if (!content) return
-        const entry = { role: 'user', content, id: `style-user-${Date.now()}` }
-        setHistory(current => [...current, entry])
-        setQuestion('')
-        start({ type: 'style_discuss', instruction: content, payload: { history: [...history, entry].slice(-10).map(item => ({ role: item.role, content: item.content })) } })
+    const learnCurrentNovel = async () => {
+        if (!selectedChapters.length) { setError('请先选择至少一章已定稿正文'); return }
+        setBusy(true); setError(''); setMessage('')
+        try {
+            const source = await fetchWriterStyleSample(selectedChapters)
+            setSample(source.sample)
+            setWorkflow(await startWriterWorkflow({
+                type: 'style_learn',
+                execution_mode: 'agent',
+                payload: { sample: source.sample, source_label: source.source_label },
+            }))
+            setMessage(`已提取 ${source.chapter_count} 章当前小说正文，正在学习文风…`)
+        } catch (err) { setError(err.message) }
+        finally { setBusy(false) }
     }
 
     const save = async () => {
@@ -110,11 +119,11 @@ export default function StyleProfilePanel() {
         finally { setBusy(false) }
     }
 
-    const applyPatch = () => {
-        setProfile(current => ({ ...current, ...(workflow?.result?.patch || {}) }))
-        setMessage('Agent 建议已填入档案，请检查后点击“保存文风档案”')
+    const toggleChapter = chapter => {
+        setSelectedChapters(current => current.includes(chapter)
+            ? current.filter(item => item !== chapter)
+            : [...current, chapter].sort((left, right) => left - right))
     }
-
     const running = ['queued', 'running'].includes(workflow?.status)
     return <div className="style-profile-page">
         {error && <div className="writer-notice error">{error}</div>}
@@ -125,19 +134,13 @@ export default function StyleProfilePanel() {
                 <section className="writer-panel writer-style-learn">
                     <div className="writer-editor-heading"><div><h3>学习文风</h3><small className="muted">粘贴当前小说或目标文风样本，提炼可复用规则</small></div><span className="writer-mode-badge enabled">Pi Agent</span></div>
                     <Field label="文风样本"><textarea rows={10} value={sample} onChange={event => setSample(event.target.value)} placeholder="至少 80 个字符；只学习表达规律，不复制情节和原句。" /></Field>
-                    <button className="primary" disabled={busy || running || sample.trim().length < 80} onClick={learn}>分析并学习文风</button>
-                    {workflow?.type === 'style_learn' && running && <div className="writer-progress"><div style={{ width: `${workflow.progress || 0}%` }} /><span>{workflow.stage} · {workflow.status}</span></div>}
-                </section>
-                <section className="writer-panel writer-style-discussion">
-                    <div className="writer-editor-heading"><div><h3>与 Agent 讨论文风</h3><small className="muted">建议先预览，确认后再应用到档案</small></div></div>
-                    <div className="writer-chat-history style-discussion-history">
-                        {!history.length && <p className="muted">例如：当前文风是否太啰嗦？怎样让对白更克制？如何保持爽点密度但减少模板感？</p>}
-                        {history.map(item => <article className={`writer-chat-message ${item.role}`} key={item.id}><strong>{item.role === 'assistant' ? 'Pi Agent' : '你'}</strong><pre>{item.content}</pre></article>)}
-                        {workflow?.type === 'style_discuss' && running && <article className="writer-chat-message assistant streaming"><strong>Pi Agent · 分析中</strong></article>}
+                    <div className="style-chapter-picker">
+                        <div className="style-chapter-picker-header"><strong>选择学习章节</strong><small>已选 {selectedChapters.length}/{chapters.length} 章 · 仅使用已定稿正文</small></div>
+                        <div className="writer-row"><button type="button" disabled={busy || running || !chapters.length} onClick={() => setSelectedChapters(defaultStyleChapters(chapters))}>自动选择</button><button type="button" disabled={busy || running || !chapters.length} onClick={() => setSelectedChapters(chapters.map(item => Number(item.chapter)))}>全选</button><button type="button" disabled={busy || running || !selectedChapters.length} onClick={() => setSelectedChapters([])}>清空</button></div>
+                        {chapters.length ? <div className="style-chapter-list">{chapters.map(item => { const chapter = Number(item.chapter); return <label key={chapter} className={selectedChapters.includes(chapter) ? 'selected' : ''}><input type="checkbox" checked={selectedChapters.includes(chapter)} disabled={busy || running} onChange={() => toggleChapter(chapter)} /><span>第 {chapter} 章</span><small>{item.title || item.location || ''}</small></label> })}</div> : <div className="writer-notice">当前项目还没有可用于学习文风的已定稿正文。</div>}
                     </div>
-                    <Field label="讨论内容"><textarea rows={4} value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); discuss() } }} /></Field>
-                    <div className="writer-row"><button className="primary" disabled={busy || running || !question.trim()} onClick={discuss}>发送给 Agent</button><small className="muted">Ctrl+Enter 发送</small></div>
-                    {workflow?.type === 'style_discuss' && workflow.status === 'completed' && Object.keys(workflow.result?.patch || {}).length > 0 && <div className="writer-style-patch"><strong>Agent 建议修改</strong><pre>{JSON.stringify(workflow.result.patch, null, 2)}</pre><button onClick={applyPatch}>应用到编辑区</button></div>}
+                    <div className="writer-row"><button className="primary" disabled={busy || running || sample.trim().length < 80} onClick={learn}>分析并学习文风</button><button type="button" disabled={busy || running || !selectedChapters.length} onClick={learnCurrentNovel} title="使用所选章节的已定稿正文作为样本">学习当前小说文风</button><button type="button" disabled={busy || running || !sample} onClick={() => { setSample(''); setError(''); setMessage('文风样本内容已清空') }}>清空内容</button></div>
+                    {workflow?.type === 'style_learn' && running && <div className="writer-progress"><div style={{ width: `${workflow.progress || 0}%` }} /><span>{workflow.stage} · {workflow.status}</span></div>}
                 </section>
             </div>
             <section className="writer-panel writer-style-editor">

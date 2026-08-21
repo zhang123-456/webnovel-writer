@@ -9,7 +9,8 @@ export function adaptPiEvent(sessionId: string, raw: Record<string, unknown>): S
   let data: Record<string, unknown> = { source_type: sourceType }
 
   if (sourceType === 'agent_start') type = 'run.started'
-  else if (sourceType === 'agent_end' || sourceType === 'agent_settled') type = 'run.completed'
+  else if (sourceType === 'agent_end') type = 'run.turn_completed'
+  else if (sourceType === 'agent_settled') type = 'run.completed'
   else if (sourceType === 'message_start') { type = 'message.started'; data = { ...data, message: raw.message } }
   else if (sourceType === 'message_end') { type = 'message.completed'; data = { ...data, message: raw.message } }
   else if (sourceType === 'message_update') {

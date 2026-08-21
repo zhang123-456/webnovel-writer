@@ -24,6 +24,10 @@ export function fetchProjectInfo() {
     return fetchJSON('/api/project/info')
 }
 
+export function fetchRuntimeHealth() {
+    return fetchJSON('/api/health')
+}
+
 export function fetchStoryRuntimeHealth() {
     return fetchJSON('/api/story-runtime/health')
 }
@@ -124,47 +128,58 @@ export async function fetchWriterCapabilities(forceRefresh = false) {
     return writerCapabilitiesPromise
 }
 
-async function writerJSON(path: string, { method = 'GET', body }: { method?: string; body?: any } = {}) {
+async function writerJSON(path: string, { method = 'GET', body, timeoutMs }: { method?: string; body?: any; timeoutMs?: number } = {}) {
     const normalizedMethod = method.toUpperCase()
     if (normalizedMethod !== 'GET' && !writerCsrfToken) await fetchWriterCapabilities()
     const hasBody = body !== undefined
+    const controller = timeoutMs ? new AbortController() : null
+    const timeout = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : 0
     const request = () => fetch(`${BASE}${path}`, {
         method: normalizedMethod,
         cache: 'no-store',
         credentials: 'same-origin',
+        ...(controller ? { signal: controller.signal } : {}),
         headers: {
             ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
             ...(writerCsrfToken ? { 'X-CSRF-Token': writerCsrfToken } : {}),
         },
         ...(hasBody ? { body: JSON.stringify(body) } : {}),
     })
-    let response = await request()
-    if (normalizedMethod !== 'GET' && response.status === 403) {
-        let invalidCsrf = false
-        try {
-            const payload = await response.clone().json()
-            invalidCsrf = String(payload?.detail || '').toLowerCase().includes('csrf token invalid')
-        } catch { /* keep original response */ }
-        if (invalidCsrf) {
-            await fetchWriterCapabilities(true)
-            response = await request()
+    try {
+        let response = await request()
+        if (normalizedMethod !== 'GET' && response.status === 403) {
+            let invalidCsrf = false
+            try {
+                const payload = await response.clone().json()
+                invalidCsrf = String(payload?.detail || '').toLowerCase().includes('csrf token invalid')
+            } catch { /* keep original response */ }
+            if (invalidCsrf) {
+                await fetchWriterCapabilities(true)
+                response = await request()
+            }
         }
+        if (!response.ok) {
+            let detail = `${response.status} ${response.statusText}`
+            let payload: any = null
+            try {
+                payload = await response.json()
+                detail = payload.detail || detail
+            } catch { /* keep HTTP status */ }
+            throw Object.assign(new Error(detail), { status: response.status, payload })
+        }
+        return await response.json()
+    } catch (error: any) {
+        if (controller?.signal.aborted) throw new Error(`请求超时（${Math.round((timeoutMs || 0) / 1000)} 秒），请检查服务状态后重试`)
+        throw error
+    } finally {
+        if (timeout) window.clearTimeout(timeout)
     }
-    if (!response.ok) {
-        let detail = `${response.status} ${response.statusText}`
-        let payload: any = null
-        try {
-            payload = await response.json()
-            detail = payload.detail || detail
-        } catch { /* keep HTTP status */ }
-        throw Object.assign(new Error(detail), { status: response.status, payload })
-    }
-    return response.json()
 }
 
 export const fetchWriterSettings = () => writerJSON('/api/writer/settings')
 export const saveWriterSettings = body => writerJSON('/api/writer/settings', { method: 'PUT', body })
 export const fetchWriterStyleProfile = () => writerJSON('/api/writer/style-profile')
+export const fetchWriterStyleSample = (chapters: number[] = []) => writerJSON(`/api/writer/style-sample${chapters.length ? `?chapters=${encodeURIComponent(chapters.join(','))}` : ''}`, { timeoutMs: 15_000 })
 export const saveWriterStyleProfile = body => writerJSON('/api/writer/style-profile', { method: 'PUT', body })
 export const testWriterSettings = () => writerJSON('/api/writer/settings/test', { method: 'POST', body: {} })
 export const testWriterRagSettings = target => writerJSON('/api/writer/settings/rag/test', { method: 'POST', body: { target } })
@@ -246,19 +261,52 @@ export async function uploadLegacyProjectDirectory(files: File[], options: { wor
 
 export const fetchAgentCapabilities = () => writerJSON('/api/agent/capabilities')
 export const fetchAgentModels = () => writerJSON('/api/agent/models')
+export const fetchAgentProviders = () => writerJSON('/api/agent/providers')
+export const fetchAgentModelSettings = () => writerJSON('/api/agent/model-settings')
+export const saveAgentModelSettings = settings => writerJSON('/api/agent/model-settings', { method: 'PUT', body: settings })
+export const searchAgentModelCatalog = (q, provider = '', baseUrl = '') => writerJSON(`/api/agent/model-catalog?q=${encodeURIComponent(q)}&provider=${encodeURIComponent(provider)}&base_url=${encodeURIComponent(baseUrl)}`)
+export const fetchAgentResources = () => writerJSON('/api/agent/resources', { timeoutMs: 15_000 })
+export const fetchAgentPlugins = () => writerJSON('/api/agent/plugins', { timeoutMs: 15_000 })
+export const manageAgentPlugin = body => writerJSON('/api/agent/plugins', { method: 'POST', body })
+export const setAgentSkillEnabled = (filePath, enabled) => writerJSON('/api/agent/skills', { method: 'PATCH', body: { file_path: filePath, enabled } })
+export const reloadAgentResources = (sessionId = '') => writerJSON('/api/agent/resources/reload', { method: 'POST', body: sessionId ? { session_id: sessionId } : {}, timeoutMs: 20_000 })
+export const fetchAgentModelsConfig = () => writerJSON('/api/agent/models-config')
+export const saveAgentModelsConfig = config => writerJSON('/api/agent/models-config', { method: 'PUT', body: config })
+export const discoverAgentModels = (providerName, provider) => writerJSON('/api/agent/models-config/discover', { method: 'POST', body: { provider_name: providerName, provider } })
+export const testAgentModelConfig = (providerName, provider, model) => writerJSON('/api/agent/models-config/test', { method: 'POST', body: { provider_name: providerName, provider, model } })
+export const saveAgentProviderApiKey = (provider, apiKey) => writerJSON(`/api/agent/providers/${encodeURIComponent(provider)}/api-key`, { method: 'POST', body: { api_key: apiKey } })
+export const submitAgentProviderOAuthInput = (provider, token, value) => writerJSON(`/api/agent/providers/${encodeURIComponent(provider)}/oauth/input`, { method: 'POST', body: { token, value } })
+export async function openAgentProviderOAuth(provider, onEvent, onError) {
+    if (!writerCsrfToken) await fetchWriterCapabilities()
+    const source = new EventSource(`/api/agent/providers/${encodeURIComponent(provider)}/oauth/events?csrf=${encodeURIComponent(writerCsrfToken)}`)
+    source.onmessage = event => {
+        try { onEvent(JSON.parse(event.data)) } catch (error) { onError?.(error) }
+    }
+    source.onerror = error => onError?.(error)
+    return () => source.close()
+}
+export const logoutAgentProvider = provider => writerJSON(`/api/agent/providers/${encodeURIComponent(provider)}/credential`, { method: 'DELETE' })
 export const fetchAgentPreferences = () => writerJSON('/api/agent/preferences')
 export const saveAgentPreferences = body => writerJSON('/api/agent/preferences', { method: 'PUT', body })
 export const fetchAgentSessions = () => writerJSON('/api/agent/sessions')
 export const createAgentSession = body => writerJSON('/api/agent/sessions', { method: 'POST', body })
 export const fetchAgentSession = id => writerJSON(`/api/agent/sessions/${id}`)
+export const renameAgentSession = (id, title) => writerJSON(`/api/agent/sessions/${id}`, { method: 'PATCH', body: { title } })
 export const deleteAgentSession = id => writerJSON(`/api/agent/sessions/${id}`, { method: 'DELETE' })
 export const sendAgentMessage = (id, message) => writerJSON(`/api/agent/sessions/${id}/messages`, { method: 'POST', body: { message } })
+export const setAgentSessionModel = (id, provider, modelId) => writerJSON(`/api/agent/sessions/${id}/model`, { method: 'PUT', body: { provider, model_id: modelId } })
+export const setAgentSessionThinking = (id, thinkingLevel) => writerJSON(`/api/agent/sessions/${id}/thinking`, { method: 'PUT', body: { thinking_level: thinkingLevel } })
+export const setAgentSessionTools = (id, activeTools) => writerJSON(`/api/agent/sessions/${id}/tools`, { method: 'PUT', body: { active_tools: activeTools } })
 export const setAgentSessionRag = (id, enabled) => writerJSON(`/api/agent/sessions/${id}/rag`, { method: 'PUT', body: { enabled } })
 export const setAgentSessionAutoApprove = (id, enabled) => writerJSON(`/api/agent/sessions/${id}/auto-approve`, { method: 'PUT', body: { enabled } })
 export const steerAgentSession = (id, message) => writerJSON(`/api/agent/sessions/${id}/steer`, { method: 'POST', body: { message } })
 export const followUpAgentSession = (id, message) => writerJSON(`/api/agent/sessions/${id}/follow-up`, { method: 'POST', body: { message } })
 export const abortAgentSession = id => writerJSON(`/api/agent/sessions/${id}/abort`, { method: 'POST', body: {} })
-export const compactAgentSession = id => writerJSON(`/api/agent/sessions/${id}/compact`, { method: 'POST', body: {} })
+export const compactAgentSession = (id, instructions = '') => writerJSON(`/api/agent/sessions/${id}/compact`, { method: 'POST', body: instructions ? { instructions } : {} })
+export const abortAgentCompaction = id => writerJSON(`/api/agent/sessions/${id}/abort-compaction`, { method: 'POST', body: {} })
+export const agentSessionExportUrl = (id, format = 'html') => `/api/agent/sessions/${encodeURIComponent(id)}/export?format=${encodeURIComponent(format)}`
+export const navigateAgentSession = (id, entryId) => writerJSON(`/api/agent/sessions/${id}/navigate`, { method: 'POST', body: { entry_id: entryId } })
+export const forkAgentSession = (id, entryId) => writerJSON(`/api/agent/sessions/${id}/fork`, { method: 'POST', body: { entry_id: entryId } })
 export const fetchAgentApprovals = status => writerJSON(`/api/agent/approvals${status ? `?status=${encodeURIComponent(status)}` : ''}`)
 export const resolveAgentApproval = (id, action, options: { missed_node_resolution?: 'accept_deviation' | 'defer_next_chapter'; resolution_reason?: string; disambiguation_resolutions?: Array<{ index: number; action: 'link_existing' | 'create_new' | 'ignore' | 'custom'; candidate_id?: string; candidate_name?: string; reason?: string }> } = {}) => writerJSON(`/api/agent/approvals/${id}/actions`, { method: 'POST', body: { action, ...options } })
 

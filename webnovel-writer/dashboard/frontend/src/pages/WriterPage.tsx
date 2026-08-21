@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ProjectDocumentEditor from '../components/ProjectDocumentEditor.js'
+import MarkdownPreview from '../components/MarkdownPreview.js'
 import FinalizeDiffDialog from '../components/FinalizeDiffDialog.js'
 import WriterShortcuts, { type WriterShortcut } from '../components/WriterShortcuts.js'
 import {
@@ -117,6 +118,17 @@ function Notice({ kind = 'info', children }) {
     return children ? <div className={`writer-notice ${kind}`}>{children}</div> : null
 }
 
+function normalizeEditorText(value) {
+    const text = String(value || '').replace(/\r\n/g, '\n')
+    const literalBreaks = (text.match(/\\r\\n|\\n/g) || []).length
+    if (!literalBreaks) return text
+    const realBreaks = (text.match(/\n/g) || []).length
+    if (literalBreaks >= 2 || (!realBreaks && text.length >= 40)) {
+        return text.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n')
+    }
+    return text
+}
+
 export default function WriterPage({ embedded = false, initialTab = 'write', selectionOnly = false, onAgentSessionChange }: { embedded?: boolean; initialTab?: string; selectionOnly?: boolean; onAgentSessionChange?: (sessionId: string) => void }) {
     const [searchParams, setSearchParams] = useSearchParams()
     const navigate = useNavigate()
@@ -138,6 +150,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
     const [instruction, setInstruction] = useState('按照章纲完成本章，强化开篇钩子和章末悬念。')
     const [draft, setDraft] = useState(null)
     const [editorContent, setEditorContent] = useState('')
+    const [editorDisplayMode, setEditorDisplayMode] = useState<'edit' | 'preview'>('edit')
     const [editorDirty, setEditorDirty] = useState(false)
     const [pendingEditorJump, setPendingEditorJump] = useState<number | null>(null)
     const [selectionLength, setSelectionLength] = useState(0)
@@ -153,7 +166,6 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
     const [disambiguationSelections, setDisambiguationSelections] = useState<Record<number, string>>({})
     const [disambiguationCustomInputs, setDisambiguationCustomInputs] = useState<Record<number, string>>({})
     const [disambiguationFinalizeConfirmed, setDisambiguationFinalizeConfirmed] = useState(false)
-    const [plan, setPlan] = useState({ volume: 1, start: 1, end: 10, instruction: '规划第一卷主线、爽点循环和章末钩子。' })
     const [novel, setNovel] = useState({
         workspace_root: '', title: '', genre: '都市', target_chapters: 300, target_words: 900000,
         one_liner: '', core_conflict: '', target_reader: '', platform: '', protagonist_name: '',
@@ -173,6 +185,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
     const [existingProjectReport, setExistingProjectReport] = useState(null)
     const draftLoadSequence = useRef(0)
     const chapterLoadSequence = useRef(0)
+    const chapterSelectionLockedRef = useRef(false)
     const editorRef = useRef(null)
     const completedInitIds = useRef(new Set())
     const outlineHandoffIds = useRef(new Set<string>())
@@ -208,7 +221,6 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
             }
             if (cancelled || !record) return
             setWorkflow(current => current?.id ? current : record)
-            if (!filePath && record.type === 'plan' && ['queued', 'running', 'awaiting_user'].includes(record.status)) setTab('plan')
         }
         restore().catch(() => {})
         return () => { cancelled = true }
@@ -221,7 +233,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
             setTab('write')
             return
         }
-        if (returnedFromFile && workflow?.type === 'plan' && ['queued', 'running', 'awaiting_user'].includes(workflow.status)) setTab('plan')
+        if (returnedFromFile && workflow?.type === 'plan' && ['queued', 'running', 'awaiting_user'].includes(workflow.status)) setTab('write')
     }, [filePath, workflow?.id, workflow?.status, workflow?.type])
 
     const loadUsage = useCallback(() => fetchWriterUsage().then(setUsage).catch(() => {}), [])
@@ -251,24 +263,39 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
             const loaded = await fetchWriterDraft(value)
             if (sequence !== draftLoadSequence.current) return
             const cached = readEditorCache(value)
+            const loadedContent = normalizeEditorText(loaded.content || '')
             setDraft(loaded)
             if (cached && Number(cached.baseRevision) === Number(loaded.revision)) {
-                setEditorContent(cached.content)
-                const hasActualChanges = cached.content !== (loaded.content || '')
+                const cachedContent = normalizeEditorText(cached.content)
+                setEditorContent(cachedContent)
+                const hasActualChanges = cachedContent !== loadedContent
                 setEditorDirty(hasActualChanges)
                 if (!hasActualChanges) sessionStorage.removeItem(editorCacheKey(value))
             } else {
-                setEditorContent(loaded.content || '')
+                setEditorContent(loadedContent)
                 setEditorDirty(false)
             }
         } catch {
             if (sequence !== draftLoadSequence.current) return
             const cached = readEditorCache(value)
             setDraft(null)
-            setEditorContent(cached?.content || '')
+            setEditorContent(normalizeEditorText(cached?.content || ''))
             setEditorDirty(Boolean(cached))
         }
     }, [])
+
+    useEffect(() => {
+        if (chapterSelectionLockedRef.current || filePath || restoreWorkflowId || !chapters.length) return
+        const latestChapter = Math.max(...chapters.map(item => Number(item.chapter) || 0))
+        if (latestChapter > 0 && latestChapter !== chapter) {
+            setChapter(latestChapter)
+            setStreamed('')
+            setSelectionLength(0)
+            setFinalizePreview(null)
+            setFinalizeGuidance(null)
+            loadDraft(latestChapter)
+        }
+    }, [chapters, chapter, filePath, restoreWorkflowId, loadDraft])
 
     useEffect(() => {
         if (!editorDirty) return
@@ -330,6 +357,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
 
     useEffect(() => {
         if (!restoreWorkflowId) return
+        chapterSelectionLockedRef.current = true
         let cancelled = false
         fetchWriterWorkflow(restoreWorkflowId).then(record => {
             if (cancelled) return
@@ -343,8 +371,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
             if (record.type === 'chat') {
                 setTab('write')
                 setMessage('这是旧版工作台内问答记录。当前问答已统一迁移到右侧 Pi Agent，会话数据仍保留在历史工作流中。')
-            } else if (record.type === 'plan') setTab('plan')
-            else if (record.type === 'style_learn' || record.type === 'style_discuss') navigate('/agent?view=style', { replace: true })
+            } else if (record.type === 'style_learn' || record.type === 'style_discuss') navigate('/agent?view=style', { replace: true })
             else if (record.type === 'init' || record.type === 'init_discuss' || record.type === 'import_novel') setTab('new')
             else setTab('write')
             setMessage(`已恢复 ${record.type || 'Pi Agent'} 历史记录`)
@@ -431,15 +458,12 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
         next.delete('file')
         next.delete('path')
         setSearchParams(next, { replace: true })
-        if (workflow?.type === 'plan') setTab('plan')
-        else {
-            setTab('write')
-            const targetChapter = Number(workflow?.request?.chapter || workflow?.result?.chapter || 0)
-            if (targetChapter > 0 && targetChapter !== chapter) {
-                setChapter(targetChapter)
-                setStreamed('')
-                loadDraft(targetChapter)
-            }
+        setTab('write')
+        const targetChapter = Number(workflow?.request?.chapter || workflow?.result?.chapter || 0)
+        if (targetChapter > 0 && targetChapter !== chapter) {
+            setChapter(targetChapter)
+            setStreamed('')
+            loadDraft(targetChapter)
         }
     }
 
@@ -448,14 +472,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
         outlineHandoffIds.current.add(workflow.id)
         const targetChapter = Number(workflow.result?.chapter || chapter)
         const composerDraft = String(workflow.result?.suggested_prompt || `第 ${targetChapter} 章缺少细纲，请先讨论本章安排。\n\n[我的问题]\n`)
-        setTab('plan')
-        setPlan(current => ({
-            ...current,
-            start: targetChapter,
-            end: targetChapter,
-            instruction: `讨论并制定第 ${targetChapter} 章细纲：明确本章目标、冲突推进、出场人物、伏笔处理、爽点和章末钩子。`,
-        }))
-        setMessage(`第 ${targetChapter} 章没有对应细纲，已停止生成正文并转到细纲讨论。请在右侧 Pi Agent 补充你的问题后发送。`)
+        setMessage(`第 ${targetChapter} 章没有对应细纲，已停止生成正文并准备细纲讨论。请在右侧 Pi Agent 补充你的问题后发送。`)
         Promise.all([fetchAgentPreferences(), fetchAgentSessions()]).then(async ([preferences, sessions]) => {
             const title = `细纲讨论·第${targetChapter}章`
             const existing = sessions.find(item => item.title === title)
@@ -473,9 +490,10 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
     const saveDraft = async () => {
         setBusy(true); setError('')
         try {
-            const updated = await saveWriterDraft(chapter, editorContent, draft?.revision || 0)
+            const content = normalizeEditorText(editorContent)
+            const updated = await saveWriterDraft(chapter, content, draft?.revision || 0)
             setDraft(updated)
-            setEditorContent(updated.content || '')
+            setEditorContent(normalizeEditorText(updated.content || ''))
             setEditorDirty(false)
             sessionStorage.removeItem(editorCacheKey(chapter))
             setMessage(`第 ${chapter} 章草稿已保存，版本 ${updated.revision}`)
@@ -508,6 +526,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
 
     const changeChapter = value => {
         if (editorDirty && !window.confirm('当前章节有未保存修改，确定放弃并切换章节吗？')) return false
+        chapterSelectionLockedRef.current = true
         sessionStorage.removeItem(editorCacheKey(chapter))
         setEditorDirty(false)
         setChapter(value)
@@ -549,14 +568,12 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
 
     const createChapterOutline = async (targetChapter: number, requestedInstruction = '') => {
         const outlineInstruction = requestedInstruction || `为第 ${targetChapter} 章快速创建可执行细纲，明确本章目标、核心冲突、出场人物、伏笔处理、爽点和章末钩子，不要生成正文。`
-        setPlan(current => ({ ...current, start: targetChapter, end: targetChapter, instruction: outlineInstruction }))
-        setTab('plan')
         const next = new URLSearchParams(searchParams)
         next.set('view', 'workbench')
         next.delete('file')
         next.delete('path')
         setSearchParams(next, { replace: true })
-        await run({ type: 'plan', volume: plan.volume, instruction: outlineInstruction, payload: { start_chapter: targetChapter, end_chapter: targetChapter } })
+        await run({ type: 'plan', volume: 1, instruction: outlineInstruction, payload: { start_chapter: targetChapter, end_chapter: targetChapter } })
     }
 
     const executeShortcut = async (shortcut: WriterShortcut) => {
@@ -887,6 +904,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
     }
 
     const goToWorkbenchHome = async () => {
+        chapterSelectionLockedRef.current = false
         const next = new URLSearchParams(searchParams)
         next.set('view', 'workbench')
         next.delete('file')
@@ -922,7 +940,6 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
     const workflowActive = Boolean(workflow && ['queued', 'running', 'awaiting_user'].includes(workflow.status))
     const workflowDisplaced = Boolean(workflow && (
         filePath
-        || (workflow.type === 'plan' && tab !== 'plan')
         || (workflowChapter > 0 && workflowChapter !== chapter)
     ))
     const aiEditingCurrentChapter = Boolean(
@@ -931,15 +948,13 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
         && workflowChapter === chapter,
     )
     const manuscriptNeedsDraft = draft?.source === 'manuscript' && Number(draft?.revision || 0) === 0 && Boolean(editorContent)
+    const displayedEditorContent = (aiEditingCurrentChapter && streamed) ? streamed : editorContent
     const hasPersistedDraft = Number(draft?.revision || 0) > 0 && draft?.source !== 'manuscript'
     const hasChapterOutline = Boolean(draft?.has_outline)
     const nextWritableChapter = Number(draft?.next_writable_chapter || 1)
     const canGenerateCurrentChapter = hasChapterOutline && chapter === nextWritableChapter
     const currentChapterAlreadyWritten = Boolean(editorContent.trim()) && chapter < nextWritableChapter
     const currentChapterSkipsAhead = chapter > nextWritableChapter
-    const planStartChapter = Number(workflow?.request?.payload?.start_chapter || 0)
-    const planEndChapter = Number(workflow?.request?.payload?.end_chapter || 0)
-    const completedSingleChapterPlan = Boolean(workflow?.type === 'plan' && workflow.status === 'completed' && workflow.stage === 'completed' && planStartChapter > 0 && planStartChapter === planEndChapter)
     const shortcutProjectScope = capabilities?.project_root || sessionStorage.getItem('webnovel-writer.selected-project-root') || `workspace-${workspaceId}`
     const blockingReviewIndices = currentReviewIssues.map((issue, index) => issue.blocking ? index : -1).filter(index => index >= 0)
     const repairReview = issueIndices => run({
@@ -1008,10 +1023,10 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
             <div className="writer-studio-main">
             {!selectionOnly && <div className="writer-workbench-homebar">
                 <button type="button" className={!filePath && tab === 'write' ? 'active' : ''} aria-current={!filePath && tab === 'write' ? 'page' : undefined} disabled={writerHistoryLoading} onClick={goToWorkbenchHome}>⌂ 工作台主页</button>
-                <span>{filePath ? '当前正在编辑项目文档' : tab === 'plan' ? '当前位于大纲任务' : `历史处理记录 ${writerHistory.length} 条`}</span>
+                <span>{filePath ? '当前正在编辑项目文档' : `历史处理记录 ${writerHistory.length} 条`}</span>
             </div>}
             {!embedded && !selectionOnly && <div className="writer-tabs">
-                {['write', 'plan', 'new', 'settings'].map(name => <button key={name} className={tab === name ? 'active' : ''} onClick={() => setTab(name)}>{({ write: '写作', plan: '大纲', new: '创建小说', settings: '共享 RAG 设置' })[name]}</button>)}
+                {['write', 'new', 'settings'].map(name => <button key={name} className={tab === name ? 'active' : ''} onClick={() => setTab(name)}>{({ write: '写作', new: '创建小说', settings: '共享 RAG 设置' })[name]}</button>)}
             </div>}
             <Notice kind="error">{error || (workflow?.status === 'failed' ? workflow.error || '任务执行失败，请重试。' : '')}</Notice><Notice kind="success">{message}</Notice>
             {pendingApprovals.length > 0 && <div className="writer-approval-alert" role="status" aria-live="assertive">
@@ -1026,7 +1041,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
                 </div>
                 <div className="writer-active-workflow-progress"><i style={{ width: `${Number(workflow.progress || 0)}%` }} /></div>
                 <div className="writer-active-workflow-actions">
-                    {workflowDisplaced && <button type="button" className="primary" onClick={revealWorkflow}>{workflow.type === 'plan' ? '返回大纲任务' : workflowChapter > 0 ? `返回第 ${workflowChapter} 章任务` : '返回任务'}</button>}
+                    {workflowDisplaced && <button type="button" className="primary" onClick={revealWorkflow}>{workflowChapter > 0 ? `返回第 ${workflowChapter} 章任务` : '返回任务'}</button>}
                     {workflow.status === 'awaiting_user' && <button type="button" className="writer-delete-waiting" disabled={busy} onClick={deleteAwaitingWorkflow}>删除等待任务</button>}
                 </div>
             </div>}
@@ -1038,7 +1053,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
                 <Link to="/system">前往系统状态处理</Link>
             </div> : null}
 
-            {['write', 'plan'].includes(tab) ? <WriterShortcuts
+            {tab === 'write' ? <WriterShortcuts
                 storageScope={shortcutProjectScope}
                 disabled={busy}
                 onExecute={executeShortcut}
@@ -1061,7 +1076,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
                             <span>{draftHistoryExpanded ? '▾' : '▸'} 历史处理记录</span><b>{writerHistoryLoading ? '…' : writerHistory.length}</b>
                         </button>
                         {writerHistoryError ? <div className="writer-history-error"><span>历史记录加载失败：{writerHistoryError}</span><button type="button" disabled={writerHistoryLoading} onClick={loadWriterHistory}>重新加载</button></div> : null}
-                        {draftHistoryExpanded && <div className="writer-chapter-list writer-draft-history-list">
+                        {draftHistoryExpanded && <div className={`writer-chapter-list writer-draft-history-list ${visibleWriterHistory.length > 4 ? 'multi' : ''}`.trim()}>
                             {visibleWriterHistory.map(item => {
                                 const historyChapter = Number(item.request?.chapter || item.result?.chapter || 0)
                                 const typeLabel = ({ write: '生成正文', revise: '修改草稿', review: '深度审查', chapter_delete_review: '删除评估' })[item.type] || item.type
@@ -1086,7 +1101,7 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
                 <div className="writer-panel writer-task-panel">
                     <h3>章节任务</h3>
                     <div className="writer-row">
-                        <Field label="章节"><input type="number" min="1" value={chapter} onChange={event => changeChapter(Number(event.target.value))} /></Field>
+                        <Field label="章节"><div className="writer-number-stepper chapter-number-stepper"><input type="number" min="1" value={chapter} onChange={event => changeChapter(Number(event.target.value))} /><div className="writer-number-stepper-buttons"><button type="button" title="下一章" aria-label="下一章" disabled={busy} onClick={() => changeChapter(chapter + 1)}>▲</button><button type="button" title="上一章" aria-label="上一章" disabled={busy || chapter <= 1} onClick={() => changeChapter(Math.max(1, chapter - 1))}>▼</button></div></div></Field>
                         {canGenerateCurrentChapter
                             ? <button disabled={busy || editorDirty} onClick={() => run({ type: 'write', chapter, instruction })}>生成正文</button>
                             : currentChapterAlreadyWritten
@@ -1133,13 +1148,13 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
                 <div className="writer-panel writer-editor-panel">
                     <div className="writer-editor-heading">
                         <h3>正文草稿 <small>{manuscriptNeedsDraft && !editorDirty ? '正式正文 · 未建立草稿' : `${draft ? `revision ${draft.revision}` : '可手工新建'} · ${editorDirty ? '未保存' : '已保存'}`}</small></h3>
-                        <div className="writer-selection-actions"><button type="button" className="primary" disabled={busy || !selectionLength} onClick={discussSelectionInAgent}>引用到 Agent 深聊（{selectionLength}）</button></div>
+                        <div className="writer-selection-actions"><div className="file-view-toggle writer-editor-mode" role="group" aria-label="正文显示模式"><button type="button" className={editorDisplayMode === 'edit' ? 'active' : ''} onClick={() => setEditorDisplayMode('edit')}>编辑</button><button type="button" className={editorDisplayMode === 'preview' ? 'active' : ''} onClick={() => setEditorDisplayMode('preview')}>Markdown 预览</button></div><button type="button" className="primary" disabled={busy || !selectionLength || editorDisplayMode !== 'edit'} onClick={discussSelectionInAgent}>引用到 Agent 深聊（{selectionLength}）</button></div>
                     </div>
                     {aiEditingCurrentChapter ? <Notice>Pi Agent 正在生成第 {chapter} 章，为避免覆盖生成结果，当前章暂时只读；其他章节仍可正常编辑。</Notice> : null}
-                    <textarea
+                    {editorDisplayMode === 'preview' ? <div className="writer-editor writer-editor-preview"><MarkdownPreview content={displayedEditorContent} /></div> : <textarea
                         ref={editorRef}
                         className={`writer-editor ${editorDirty ? 'dirty' : ''}`.trim()}
-                        value={(aiEditingCurrentChapter && streamed) ? streamed : editorContent}
+                        value={displayedEditorContent}
                         readOnly={aiEditingCurrentChapter}
                         onChange={event => { setEditorContent(event.target.value); setEditorDirty(true) }}
                         onSelect={event => setSelectionLength(Math.max(0, event.currentTarget.selectionEnd - event.currentTarget.selectionStart))}
@@ -1149,8 +1164,8 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
                                 if (!busy && (editorDirty || manuscriptNeedsDraft)) saveDraft()
                             }
                         }}
-                        placeholder="可以直接输入正文，也可以先让 Pi Agent 生成；修改后按 Ctrl+S 或点击“保存草稿”。"
-                    />
+                        placeholder="可以直接输入正文，也可以先让 Pi Agent 生成；支持 Markdown 标题、列表、引用和代码块。修改后按 Ctrl+S 或点击“保存草稿”。"
+                    />}
                 </div>
                 <div className="writer-panel writer-review-panel">
                     <div className="writer-editor-heading"><div><h3>审查结果</h3><small className="muted">审查绑定当前草稿版本，AI 改稿后会自动复审</small></div>{reviewIsCurrent && <span className="writer-mode-badge enabled">revision {draft?.revision} 有效</span>}</div>
@@ -1168,14 +1183,6 @@ export default function WriterPage({ embedded = false, initialTab = 'write', sel
                     {reviewIsCurrent && currentReviewIssues.length === 0 && <Notice kind="success">当前版本复审没有发现需要处理的问题，可以人工确认并定稿。</Notice>}
                 </div>
                 </div>
-            </div>}
-
-            {tab === 'plan' && <div className="writer-panel">
-                <h3>卷纲与章纲</h3>
-                <div className="writer-row"><Field label="卷"><input type="number" min="1" value={plan.volume} onChange={e => setPlan({ ...plan, volume: Number(e.target.value) })} /></Field><Field label="起始章"><input type="number" min="1" value={plan.start} onChange={e => setPlan({ ...plan, start: Number(e.target.value) })} /></Field><Field label="结束章"><input type="number" min="1" value={plan.end} onChange={e => setPlan({ ...plan, end: Number(e.target.value) })} /></Field></div>
-                <Field label="规划要求"><textarea rows={5} value={plan.instruction} onChange={e => setPlan({ ...plan, instruction: e.target.value })} /></Field>
-                <div className="writer-row"><button disabled={busy} onClick={() => run({ type: 'plan', volume: plan.volume, instruction: plan.instruction, payload: { start_chapter: plan.start, end_chapter: plan.end } })}>生成规划</button>{workflow?.type === 'plan' && workflow.status === 'awaiting_user' && <button className="primary" onClick={() => approveWorkflow({})}>确认并写入大纲</button>}{completedSingleChapterPlan && <button className="primary" disabled={planStartChapter > nextWritableChapter} title={planStartChapter > nextWritableChapter ? `正文必须按顺序创作，请先完成第 ${nextWritableChapter} 章` : '前往对应章节正文工作区'} onClick={() => goToChapterBody(planStartChapter)}>{planStartChapter < nextWritableChapter ? `查看第 ${planStartChapter} 章正文` : planStartChapter === nextWritableChapter ? `去写第 ${planStartChapter} 章正文` : `需先写第 ${nextWritableChapter} 章`}</button>}</div>
-                {workflow?.type === 'plan' && workflow.result?.volume_outline_markdown && <pre className="writer-preview">{workflow.result.volume_outline_markdown}</pre>}
             </div>}
 
             {tab === 'new' && <div className="writer-init-layout">

@@ -16,6 +16,7 @@ import { PiSdkBackend } from '../agent/pi-sdk-backend.js'
 import { PiSessionService } from '../agent/pi-session-service.js'
 import { THINKING_LEVELS } from '../agent/pi-types.js'
 import { useProject } from '../core/project-root.js'
+import { automaticProxyStatus, configureAutomaticProxy } from '../core/proxy.js'
 import { all, one, openReadonly, type Row } from './database.js'
 import { testRagConnection, type RagTestTarget } from './rag-test-client.js'
 import { RagRuntime } from './rag-runtime.js'
@@ -80,6 +81,7 @@ export interface AppOptions {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
+  configureAutomaticProxy()
   const app = Fastify({ logger: true })
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 32 * 1024 * 1024 }, (_request, body, done) => done(null, body))
   const projectRoot = resolve(options.projectRoot)
@@ -274,6 +276,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     ok: true,
     runtime: 'typescript',
     project_root: projectRoot,
+    proxy: automaticProxyStatus(),
     services: {
       dashboard: 'up',
       writer_api: options.writer === false ? 'disabled' : 'up',
@@ -706,6 +709,33 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       return writerSettings()
     })
     app.get('/api/writer/style-profile', () => normalizeStyleProfile(writer.settings().style_profile || EMPTY_STYLE_PROFILE))
+    app.get('/api/writer/style-sample', async request => {
+      const query = request.query as Record<string, unknown>
+      const requestedText = String(query.chapters || '').trim()
+      const requested = requestedText ? [...new Set(requestedText.split(',').map(value => Number(value.trim())))] : []
+      if (requested.length > 50 || requested.some(value => !Number.isInteger(value) || value < 1)) throw app.httpErrors.badRequest('章节选择必须是逗号分隔的有效章节号，最多 50 章')
+      const manuscripts = await manuscriptRows()
+      const chapterNumbers = [...new Set(manuscripts.map(item => item.chapter).filter(value => Number.isInteger(value) && value > 0))].sort((left, right) => left - right)
+      const selected = requested.length
+        ? requested
+        : chapterNumbers.length <= 5
+          ? chapterNumbers
+          : [...new Set([chapterNumbers[0]!, chapterNumbers[1]!, chapterNumbers[Math.floor(chapterNumbers.length / 2)]!, chapterNumbers[chapterNumbers.length - 2]!, chapterNumbers[chapterNumbers.length - 1]!])].sort((left, right) => left - right)
+      const chapters: Array<Record<string, unknown>> = []
+      const segments: string[] = []
+      for (const chapter of selected) {
+        const source = await chapterSource(chapter)
+        const content = String(source?.content || '').trim()
+        if (!source || !content) continue
+        const meta = manuscripts.find(item => item.chapter === chapter)
+        const excerpt = content.slice(0, 12_000)
+        chapters.push({ chapter, title: meta?.title || `第${chapter}章`, location: source.location, characters: excerpt.length })
+        segments.push(`第${chapter}章 ${String(meta?.title || '').replace(/^第\d+章\s*/, '')}\n${excerpt}`)
+      }
+      const sample = segments.join('\n\n---\n\n').slice(0, 58_000)
+      if (sample.length < 80) throw app.httpErrors.conflict('当前小说没有足够的已定稿正文，无法学习文风')
+      return { sample, source_label: `当前小说正文（${chapters.length}章）`, chapter_count: chapters.length, chapters }
+    })
     app.put('/api/writer/style-profile', request => {
       if (request.headers['x-csrf-token'] !== csrf) throw app.httpErrors.forbidden('CSRF token invalid')
       const profile = normalizeStyleProfile({ ...(request.body as Record<string, unknown>), updated_at: new Date().toISOString() })

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { activateNovelProject, fetchNovelProjects, fetchTrashedNovelProjects, moveNovelProjectToTrash, purgeTrashedNovelProject, restoreTrashedNovelProject } from '../api.js'
 import AgentPanel from '../components/AgentPanel.js'
+import AgentProviderConfig from '../components/AgentProviderConfig.js'
 import WriterPage from './WriterPage.js'
 
 const SELECTED_PROJECT_KEY = 'webnovel-writer.selected-project-root'
@@ -12,6 +13,7 @@ export default function ProjectSelectionPage() {
     const [switching, setSwitching] = useState('')
     const [actionId, setActionId] = useState('')
     const [agentSessionId, setAgentSessionId] = useState('')
+    const [providerConfigOpen, setProviderConfigOpen] = useState(false)
     const [view, setView] = useState<'library' | 'create' | 'trash'>('library')
     const [error, setError] = useState('')
 
@@ -98,9 +100,11 @@ export default function ProjectSelectionPage() {
     }
 
     return <main className="project-library-page">
+        <AgentProviderConfig open={providerConfigOpen} onClose={() => setProviderConfigOpen(false)} onChanged={() => {}} />
         <header className="project-library-header">
             <div><div className="section-label">PIXEL WRITER HUB</div><h1>选择一本小说开始创作</h1><p>进入工作台前先确定当前小说。新建和导入只在这个页面进行。</p></div>
             <div className="project-library-header-actions">
+                <button type="button" className="secondary project-provider-login" onClick={() => setProviderConfigOpen(true)}>Provider 登录</button>
                 {view !== 'library' ? <button type="button" className="secondary" onClick={() => setView('library')}>← 返回小说列表</button> : null}
                 {view === 'library' ? <button type="button" className="secondary project-trash-open" onClick={() => setView('trash')}>小说回收站 <span>{trashedProjects.length}</span></button> : null}
                 {view === 'library' ? <button type="button" className="primary" onClick={() => setView('create')}>＋ 新建或导入小说</button> : null}
